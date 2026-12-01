@@ -137,9 +137,9 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 
 - **Answer key protected.** Claude Code permission deny rules block the coding agent's edit tools from changing scenarios, the defect catalog, artifacts, human labels, and recorded runs, a guard against test tampering by coding agents.
 - **Regression gate.** A Stop hook keeps a Claude Code turn open while the offline tests fail. CI runs the same tests (output contract, tool loop, artifact-leak check) with read-only permissions and no secrets.
-- **Reproducible.** `python -m eval.compare_trials --baseline v2 --configs v2 v3_control v3_agent` recomputes every V2 and V3 number from the 150 runs in `eval/trials/`.
+- **Reproducible.** `python -m eval.compare_trials --baseline v2 --configs v2 v3_control v3_agent` recomputes every V2 and V3 number from the 150 runs in `eval/trials/`; the V4 RAG numbers come from the 30 runs in `eval/runs_v4/v4_rag/` via `python -m eval.compare_rag` and the `compare_trials` command in its docstring.
 - **Retrieval gate.** A separate CI job loads the committed corpus and vectors into a `pgvector/pgvector:pg16` service container, reruns all three search methods on the frozen labels, and fails if an overall score drops more than 0.01 below the committed baseline. The default test job stays database-free (`pg` marker in `pytest.ini`).
-- **Pinned inputs.** The NIST catalog is fetched from a fixed commit and checked against its git blob hash; the embedding model's revision and file hash are recorded and verified on load; corpus and query vectors are committed, so CI needs no model download and no network.
+- **Pinned inputs.** The NIST catalog is fetched from a fixed commit and checked against its git blob hash; the embedding and reranker models' revisions and file hashes are verified on load, including that the cache's `refs/main` names the pinned revision, so the checked file is the one actually loaded; corpus and query vectors are committed, so CI needs no model download and no network.
 - **Answer key kept out of retrieval.** The query builder accepts only what a role can see, and tests reject any query containing a seeded-defect ID or description.
 
 ## Architecture
@@ -155,7 +155,7 @@ The system has two layers: the simulator (which runs scenarios) and the evaluati
 | | L5: Groundedness | Rate of assertions traceable to project state or retrieved context |
 | | Cost | Dollars per full lifecycle simulation |
 
-Phase 1 (V1 baseline) implements L1, L2, and cost. The L4 persona judge shipped ahead of schedule with human-validated calibration. V2 changed how outputs are decoded, V3 tested tool-calling agents against in-prompt context, and V4 built L3 (see V2 to V4 Results). L5 groundedness is not built; V4's citation rate and citation relevance are an offline stand-in until a calibrated grounding judge exists.
+Phase 1 (V1 baseline) implements L1, L2, and cost. The L4 persona judge shipped ahead of schedule with human-validated calibration. V2 changed how outputs are decoded, V3 tested tool-calling agents against in-prompt context, and V4 built L3 (see V2 to V4 Results). L5 groundedness is not built; V4's citation rate (98%) and citation relevance (14%), measured on the end-to-end RAG trial, are a stand-in until a calibrated grounding judge exists.
 
 ## Methodology
 
@@ -214,7 +214,7 @@ Status of the V1 failure modes after V2 and V3:
 │   │   └── judge_validation/   # 45 human-labeled turns + agreement scorer
 │   ├── runs/                   # V1 baseline ScenarioRun JSONs (read-only)
 │   ├── trials/                 # 3-trial runs behind the V2 and V3 Results tables
-│   ├── runs_v4/v4_rag/         # 3-trial rag-mode runs behind the V4 RAG table
+│   ├── runs_v4/v4_rag/         # 3-trial rag-mode runs behind the V4 RAG table (read-only)
 │   ├── runs_persona/           # Per-scenario judge verdicts
 │   ├── report.py               # Aggregates L1 + L2 into the master table
 │   ├── compare_trials.py       # Recomputes the V2 and V3 Results tables from eval/trials/
