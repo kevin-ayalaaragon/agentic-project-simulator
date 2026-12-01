@@ -10,7 +10,8 @@
       "Edit(/eval/judges/judge_validation/sample_key.json)",
       "Edit(/eval/runs/**)",
       "Edit(/eval/artifacts.yaml)",
-      "Edit(/eval/trials/**)"
+      "Edit(/eval/trials/**)",
+      "Edit(/eval/runs_v4/**)"
     ]
   },
   "hooks": {

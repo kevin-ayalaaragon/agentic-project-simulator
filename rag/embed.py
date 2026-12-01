@@ -33,17 +33,24 @@ ONNX_REVISION = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
 ONNX_SHA256 = "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431"  # model_optimized.onnx
 
 
-def verify_model_file(cache_dir: Path) -> None:
+def verify_model_file(cache_dir: Path, repo: str = ONNX_REPO, revision: str = ONNX_REVISION,
+                      filename: str = "model_optimized.onnx", sha256: str = ONNX_SHA256) -> None:
     """Fail loudly if the ONNX file fastembed loaded is not the pinned one.
 
     Query vectors must come from the same model as the committed corpus vectors;
-    a silently swapped model would degrade retrieval with no error.
+    a silently swapped model would degrade retrieval with no error. The reranker
+    (eval.retrieval.run_rerank) reuses this with its own pin. fastembed loads the
+    snapshot that refs/main names, so that ref must be the pinned revision too.
     """
-    path = cache_dir / f"models--{ONNX_REPO.replace('/', '--')}" / "snapshots" / ONNX_REVISION / "model_optimized.onnx"
+    model_dir = cache_dir / f"models--{repo.replace('/', '--')}"
+    path = model_dir / "snapshots" / revision / filename
     if not path.exists():
-        raise RuntimeError(f"pinned embedding model revision {ONNX_REVISION} not found under {cache_dir}")
-    if hashlib.sha256(path.read_bytes()).hexdigest() != ONNX_SHA256:
-        raise RuntimeError(f"embedding model file hash mismatch at {path}; expected {ONNX_SHA256}")
+        raise RuntimeError(f"pinned model revision {revision} of {repo} not found under {cache_dir}")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
+        raise RuntimeError(f"model file hash mismatch at {path}; expected {sha256}")
+    ref = model_dir / "refs" / "main"
+    if not ref.exists() or ref.read_text(encoding="utf-8").strip() != revision:
+        raise RuntimeError(f"loaded revision of {repo} is not the pinned {revision} (see {ref})")
 
 
 class Embedder(Protocol):

@@ -2,7 +2,7 @@
 
 A multi-agent simulator that runs proposed software projects through a gated lifecycle review (design, architecture, build, launch readiness) with role-scoped LLM stakeholders playing the four roles that typically gate-keep real engineering programs: a product manager, an engineering lead, a security/privacy reviewer, and a FinOps/legal reviewer. The simulator's purpose is twofold. As a system, it stress-tests project plans by surfacing the concerns a real cross-functional review would raise. As an evaluation target, it provides a structured environment for measuring how well a stochastic multi-agent system can detect known defects, stay in role, and stay grounded under varying prompt and grounding strategies.
 
-The repository includes the simulator itself, a fixed suite of 10 fintech/payments project scenarios with seeded defects, and a five-layer evaluation harness that produces master tables comparing V1 (baseline), V2 (structured outputs), V3 (tool-calling agents vs. in-prompt context), and V4 (hybrid retrieval over NIST SP 800-53 in Postgres + pgvector, with a retrieval-augmented review mode).
+The repository includes the simulator itself, a fixed suite of 10 fintech/payments project scenarios with seeded defects, and a five-layer evaluation harness that produces master tables comparing V1 (baseline), V2 (structured outputs), V3 (tool-calling agents vs. in-prompt context), and V4 (hybrid retrieval over NIST SP 800-53 in Postgres + pgvector, with a cross-encoder rerank comparison and a retrieval-augmented review mode).
 
 ## Baseline Results (V1)
 
@@ -83,9 +83,44 @@ V4 builds the L3 retrieval layer and asks whether search over a real standards c
 
 **Exact control IDs are a lookup, not retrieval quality.** Postgres's text parser splits "AU-11" into "au" and "-11", so control IDs written in a query are matched exactly before either search arm runs. That is why MRR is 1.00 on those five queries; recall stays below 1.00 because the owner also labeled related enhancements.
 
+**A cross-encoder reranker did not improve on vector search.** This follows the standard retrieve-and-rerank pattern: a fast first stage returns a shortlist, and a cross-encoder, which reads the query and each passage together, reorders it ([Sentence-Transformers](https://sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html)). The second stage takes the vector arm's top 50 chunks and reorders them with [`ms-marco-MiniLM-L6-v2`](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) (22.7M parameters, Xenova's ONNX export through fastembed, so no new dependency), keeping exact control-ID matches pinned first. The model file's revision and hash are pinned and checked on load, the same way the embedding model's are. It runs from the committed vectors with no database: the vector arm is reproduced in numpy and checked to match the pgvector baseline on every query before reranked scores are written. `python -m eval.retrieval.run_rerank` writes `eval/retrieval/rerank.json`.
+
+| Metric (queries) | Vector | Vector + rerank | Paired change [95% CI] |
+|------------------|--------|-----------------|------------------------|
+| MRR, all scored queries (19) | 0.45 [0.25, 0.65] | 0.47 [0.25, 0.68] | +0.02 [-0.06, +0.13] |
+| Recall@5, all (19) | 0.38 [0.21, 0.56] | 0.39 [0.22, 0.57] | +0.01 [-0.05, +0.09] |
+| Recall@10, all (19) | 0.52 [0.32, 0.70] | 0.49 [0.28, 0.69] | -0.03 [-0.15, +0.10] |
+| Recall@5, paraphrase (10) | 0.33 [0.13, 0.53] | 0.30 [0.07, 0.53] | |
+| Recall@5, scenario queries (4) | 0.00 | 0.12 [0.00, 0.38] | |
+| Pool recall: relevant controls anywhere in the top 50 | | 0.75 all; 0.83 paraphrase; 0.23 scenario | |
+| Rerank latency per query (50 pairs, one CPU; one-off measurement, printed by the script, not stored) | | 4.1 s median | |
+
+Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the net effect is consistent with zero. Pool recall separates two different failures:
+
+- **Paraphrases: the reranker ordered badly.** 83% of the relevant controls were already in the pool, yet Recall@5 fell from 0.33 to 0.30. A likely reason is domain mismatch: the model was trained on MS MARCO, which pairs web search queries with short passages, while NIST controls are long, formal requirement text.
+- **Scenario queries: the first stage is the bottleneck.** Only 23% of relevant controls reached the pool, so no reranker could recover them. The fix is the planned removal of the shared query preamble, not a better reranker. These queries are also long enough to be cut to the model's 512-token input limit.
+
+**Not yet the industry-standard setup.** Anthropic's [Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) study reranked a fused BM25 + embeddings pool (top 150 reranked, top 20 kept), and reranking cut its retrieval failure rate from 2.9% to 1.9%. Reranking the hybrid arm's pool needs Postgres and was not run here, so this row only reports reranking over vector search. Two more steps follow before reranking is ruled out. First, rerank the hybrid pool. Second, compare [`bge-reranker-base`](https://huggingface.co/BAAI/bge-reranker-base) (0.3B parameters, trained on multilingual pair data rather than MS MARCO alone) as a second model row, not as a replacement for this one. Reranking stays in the eval only; `--mode rag` does not use it. At about 4 seconds per query on CPU, it would add noticeable latency per security-review call unless batched or run on a GPU.
+
 **One Postgres store, not a separate vector database.** Postgres was already the only database in the author's projects, the CI service-container pattern already existed, and an exact scan doubles as the ground truth an approximate index would be measured against. This avoided two dependencies (Chroma and a BM25 library). An HNSW index is deferred until the corpus outgrows exact search.
 
-**`--mode rag` is built and tested offline; it has not run against the API yet.** It is control mode plus the top five retrieved controls for the security/privacy reviewer only, since NIST 800-53 barely covers the other roles, which run as control. Keeping the artifact text means a comparison with V3 control isolates the effect of retrieval. The retrieval query is built from the project state, artifacts, and role, never from the scenario record that holds the seeded defects; tests check the function signature and that no seeded-defect ID or description appears verbatim in any query. Each concern's `references` field is narrowed per call to an enum of the chunk IDs actually shown, so a citation cannot point at a control the agent never saw. Anthropic's Citations feature cannot be combined with structured outputs, which is why validity is enforced by the schema instead. Citation relevance (the share of cited controls labeled relevant) measures correctness. A 3 × 10 run costs about $3 and is held for approval.
+**`--mode rag` design.** It is control mode plus the top five retrieved controls for the security/privacy reviewer only, since NIST 800-53 barely covers the other roles, which run as control. Keeping the artifact text means a comparison with V3 control isolates the effect of retrieval. The retrieval query is built from the project state, artifacts, and role, never from the scenario record that holds the seeded defects; tests check the function signature and that no seeded-defect ID or description appears verbatim in any query. Each concern's `references` field is narrowed per call to an enum of the chunk IDs actually shown, so a citation cannot point at a control the agent never saw. Anthropic's Citations feature cannot be combined with structured outputs, which is why validity is enforced by the schema instead. Citation relevance (the share of cited controls labeled relevant) measures correctness.
+
+**RAG mode end to end: grounded citations, no recall gain, and a wider security scope.** 3 trials × 10 scenarios against V3 control, with the store on Neon Postgres + pgvector; the runs are in `eval/runs_v4/v4_rag/`, and `python -m eval.compare_rag` plus the `compare_trials` command in its docstring recompute every number here.
+
+| Metric | V3 control | V4 rag |
+|--------|------------|--------|
+| Format pass rate / retries | 120/120, 0 | 120/120, 0 |
+| Tagged recall, mean of 3 trials | 1.00 | 1.00 |
+| Strict precision (per trial) | 0.21 / 0.22 / 0.21 | 0.23 / 0.23 / 0.24 |
+| Security reviewer: seeded defects tagged, own role / other roles | 9 / 5 | 9 / 18 |
+| Security reviewer: concerns citing a retrieved chunk | n/a | 98% (169/172) |
+| Citation relevance (labeled scenarios) | n/a | 14% (18/125 cited chunks) |
+| Cost per scenario | $0.072 | $0.078 (+8%) |
+
+- **Recall could not move.** It was already 1.00 in V3 control, and the security reviewer's own defects were caught in every trial either way.
+- **The precision gain is out-of-role tagging, not a better security review.** The security reviewer tagged other roles' seeded defects (vendor-call availability, unbounded compute, the ledger dependency cycle) 18 times against 5. Retrieved controls from families such as system and communications protection and contingency planning likely pulled it toward engineering concerns. Strict precision counts those as hits, so it rose; the persona judge would score the same concerns as encroachment.
+- **Citations are grounded but mostly not relevant.** Nearly every concern cites a chunk the reviewer was shown, but only 14% of cited chunks are controls the owner labeled relevant. That matches the retrieval layer's weakest result: scenario queries put only 23% of relevant controls in the top 50 (see the rerank table above). Better scenario queries, not more generation, are the next lever.
 
 **Limits.** Samples of 10, 4, and 5 queries give wide, overlapping intervals (the four-query scenario row's intervals carry almost no information); read the table as direction, not proof. The keyword arm ranks with Postgres `ts_rank_cd`, which has no inverse-document-frequency term, so it is not BM25. The labeler had read the scenario answer key, which the label file discloses. The corpus is about 160k tokens and would fit in context, so the case for retrieval here is cost and selectivity rather than size: the full catalog would add roughly $0.48 of input to every role call, against a few cents for five chunks.
 
@@ -94,7 +129,7 @@ V4 builds the L3 retrieval layer and asks whether search over a real standards c
 - **Success measures first.** Control-level Recall@k and MRR with intervals were fixed before retrieval was built. Draft labels were written before any search ran, then replaced by the owner's blind judgments and frozen as label v1; changing them requires a new label version.
 - **Plan checked against the code before building.** A review of the plan against the runner changed the scope: rag mode is limited to the one role the corpus covers, keeps the artifact text so the comparison with V3 isolates retrieval, and builds its query from inputs that cannot carry the answer key.
 - **Reuse over new infrastructure.** Postgres + pgvector replaced a planned Chroma store (see above), and the CI job reuses a Postgres service-container pattern already in use.
-- **Spend gated.** The only paid step, a 3 × 10 rag-mode run (about $3), waits for approval; the repo's rule is to ask before anything that calls the API. Everything else, including the regression gate, runs offline at no cost.
+- **Spend gated.** The only paid step, a 3 × 10 rag-mode run (about $2.34 in the end), ran only after approval; the repo's rule is to ask before anything that calls the API. Everything else, including the regression gate, runs offline at no cost.
 - **Security review with triage.** No blocking findings. Applied: the embedding model file is hash-checked on load, retrieval dependencies are pinned, and the store reloads whenever the corpus or vector files change.
 - **Status stated as it is.** Unrun work is marked unrun, the null result on fusion is reported, and the scenario-query fix is listed as next rather than applied.
 
@@ -147,7 +182,7 @@ Status of the V1 failure modes after V2 and V3:
 - Done in V2: L1 retries fell from 4 across three V1 trials to 0 across three V2 trials (120 agent calls each) with grammar-constrained structured outputs (V2 Results).
 - Tagged recall matched true recall (1.00) in V3 once artifact text was available; the one-defect-per-concern constraint is still unbuilt and matters once harder scenarios move recall off the ceiling.
 - Strict precision rose from 0.10 to 0.11 in V1 and V2 to 0.21 to 0.24 in V3 once artifact text was available. The remaining lever is persona-prompt tightening now targeted by the measured drift asymmetry (PM at 0.55 and engineering lead at 0.63 in-persona are the weak prompts; their dominant leak directions are documented above).
-- Retrieval (V4): drop the shared preamble from scenario queries and report it as a second iteration on the same frozen labels; run the 3 × 10 rag-mode comparison against V3 control (about $3, needs approval); add an HNSW index only when the corpus outgrows exact search, measured against the exact-scan results.
+- Retrieval (V4): drop the shared preamble from scenario queries and report it as a second iteration on the same frozen labels; add an HNSW index only when the corpus outgrows exact search, measured against the exact-scan results; rerank the hybrid arm's pool (needs Postgres) and compare `bge-reranker-base` against the MiniLM row.
 - A cross-cutting "release coordinator" agent for systemic concerns (dependency cycles, sequencing, multi-service coordination) is lower priority: the roles missed `scn_007` from project state alone (initial V2: 0 of 6), but caught it in 3 of 3 V3 trials once artifact text was available.
 
 ## Repository Layout
@@ -171,15 +206,19 @@ Status of the V1 failure modes after V2 and V3:
 │   ├── retrieval/
 │   │   ├── queries.yaml        # 20 labeled queries, owner-judged, frozen as label v1
 │   │   ├── run_l3.py           # Keyword vs vector vs hybrid; writes baseline.json
-│   │   └── baseline.json       # Committed L3 baseline and per-query scores
+│   │   ├── baseline.json       # Committed L3 baseline and per-query scores
+│   │   ├── run_rerank.py       # Cross-encoder rerank of the vector top 50; writes rerank.json
+│   │   └── rerank.json         # Reranked scores, paired change vs baseline.json, pool recall
 │   ├── judges/
 │   │   ├── persona_judge.py    # L4 discrete-rubric judge
 │   │   └── judge_validation/   # 45 human-labeled turns + agreement scorer
 │   ├── runs/                   # V1 baseline ScenarioRun JSONs (read-only)
 │   ├── trials/                 # 3-trial runs behind the V2 and V3 Results tables
+│   ├── runs_v4/v4_rag/         # 3-trial rag-mode runs behind the V4 RAG table
 │   ├── runs_persona/           # Per-scenario judge verdicts
 │   ├── report.py               # Aggregates L1 + L2 into the master table
 │   ├── compare_trials.py       # Recomputes the V2 and V3 Results tables from eval/trials/
+│   ├── compare_rag.py          # Security-reviewer tags and citation metrics for the V4 RAG table
 │   └── report.md               # Latest generated report
 ├── rag/
 │   ├── corpus/                 # NIST catalog builder (pinned, hash-checked), chunks, embeddings, manifest

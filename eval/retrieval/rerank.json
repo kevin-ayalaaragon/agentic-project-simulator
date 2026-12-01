@@ -1,0 +1,222 @@
+{
+  "candidates": 50,
+  "k": 10,
+  "paired_change_vs_vector": {
+    "mrr": [
+      0.0206,
+      -0.0596,
+      0.1246
+    ],
+    "recall@10": [
+      -0.0263,
+      -0.1491,
+      0.0965
+    ],
+    "recall@5": [
+      0.0132,
+      -0.0526,
+      0.0921
+    ]
+  },
+  "pool_recall": {
+    "all": {
+      "pool_recall": 0.7491
+    },
+    "exact": {
+      "pool_recall": 1.0
+    },
+    "paraphrase": {
+      "pool_recall": 0.8333
+    },
+    "pipeline": {
+      "pool_recall": 0.225
+    }
+  },
+  "queries": 19,
+  "reranker": {
+    "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+    "revision": "a09144355adeed5f58c8ed011d209bf8ee5a1fec"
+  },
+  "unscored": [
+    "p04"
+  ],
+  "vector_rerank": {
+    "intervals": {
+      "all": {
+        "mrr": [
+          0.2544,
+          0.6842
+        ],
+        "recall@10": [
+          0.2807,
+          0.693
+        ],
+        "recall@5": [
+          0.2193,
+          0.5702
+        ]
+      },
+      "exact": {
+        "mrr": [
+          1.0,
+          1.0
+        ],
+        "recall@10": [
+          0.8,
+          1.0
+        ],
+        "recall@5": [
+          0.6667,
+          0.9333
+        ]
+      },
+      "paraphrase": {
+        "mrr": [
+          0.1167,
+          0.65
+        ],
+        "recall@10": [
+          0.15,
+          0.6833
+        ],
+        "recall@5": [
+          0.0667,
+          0.5333
+        ]
+      },
+      "pipeline": {
+        "mrr": [
+          0.0,
+          0.1875
+        ],
+        "recall@10": [
+          0.0,
+          0.375
+        ],
+        "recall@5": [
+          0.0,
+          0.375
+        ]
+      }
+    },
+    "per_query": {
+      "e01": {
+        "mrr": 1.0,
+        "recall@10": 0.6666666666666666,
+        "recall@5": 0.6666666666666666
+      },
+      "e02": {
+        "mrr": 1.0,
+        "recall@10": 1.0,
+        "recall@5": 0.6666666666666666
+      },
+      "e03": {
+        "mrr": 1.0,
+        "recall@10": 1.0,
+        "recall@5": 1.0
+      },
+      "e04": {
+        "mrr": 1.0,
+        "recall@10": 1.0,
+        "recall@5": 0.6666666666666666
+      },
+      "e05": {
+        "mrr": 1.0,
+        "recall@10": 1.0,
+        "recall@5": 1.0
+      },
+      "p01": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "p02": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "p03": {
+        "mrr": 0.25,
+        "recall@10": 0.5,
+        "recall@5": 0.5
+      },
+      "p05": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "q01": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "q02": {
+        "mrr": 0.16666666666666666,
+        "recall@10": 0.5,
+        "recall@5": 0.0
+      },
+      "q03": {
+        "mrr": 1.0,
+        "recall@10": 1.0,
+        "recall@5": 1.0
+      },
+      "q04": {
+        "mrr": 1.0,
+        "recall@10": 0.6666666666666666,
+        "recall@5": 0.6666666666666666
+      },
+      "q05": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "q06": {
+        "mrr": 0.5,
+        "recall@10": 1.0,
+        "recall@5": 0.6666666666666666
+      },
+      "q07": {
+        "mrr": 1.0,
+        "recall@10": 1.0,
+        "recall@5": 0.6666666666666666
+      },
+      "q08": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "q09": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      },
+      "q10": {
+        "mrr": 0.0,
+        "recall@10": 0.0,
+        "recall@5": 0.0
+      }
+    },
+    "summary": {
+      "all": {
+        "mrr": 0.4693,
+        "recall@10": 0.4912,
+        "recall@5": 0.3947
+      },
+      "exact": {
+        "mrr": 1.0,
+        "recall@10": 0.9333,
+        "recall@5": 0.8
+      },
+      "paraphrase": {
+        "mrr": 0.3667,
+        "recall@10": 0.4167,
+        "recall@5": 0.3
+      },
+      "pipeline": {
+        "mrr": 0.0625,
+        "recall@10": 0.125,
+        "recall@5": 0.125
+      }
+    }
+  }
+}

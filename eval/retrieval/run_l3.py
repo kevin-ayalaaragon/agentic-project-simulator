@@ -71,15 +71,15 @@ def scorable(queries: list[dict], vectors: np.ndarray) -> tuple[list[dict], np.n
     return [queries[i] for i in kept], vectors[kept], unscored
 
 
-def summarize(per_query: dict[str, dict[str, float]], group_of: dict[str, str]) -> dict:
+def summarize(per_query: dict[str, dict[str, float]], group_of: dict[str, str], metrics: tuple[str, ...] = METRICS) -> dict:
     """Mean of each metric per query group and overall, plus 95% percentile-bootstrap intervals
     (2,000 resamples, seed 0, each query its own resampling unit)."""
     summary, intervals = {}, {}
     for group in ["all", *sorted(set(group_of.values()))]:
         ids = [i for i in per_query if group == "all" or group_of[i] == group]
-        summary[group] = {m: round(sum(per_query[i][m] for i in ids) / len(ids), 4) for m in METRICS}
+        summary[group] = {m: round(sum(per_query[i][m] for i in ids) / len(ids), 4) for m in metrics}
         intervals[group] = {
-            m: [round(x, 4) for x in bootstrap_ci({i: per_query[i][m] for i in ids}, seed=0)[1:]] for m in METRICS
+            m: [round(x, 4) for x in bootstrap_ci({i: per_query[i][m] for i in ids}, seed=0)[1:]] for m in metrics
         }
     return {"summary": summary, "intervals": intervals}
 

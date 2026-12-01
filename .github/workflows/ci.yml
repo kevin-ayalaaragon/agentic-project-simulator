@@ -44,3 +44,4 @@ jobs:
           python-version: "3.13"
       - run: pip install anthropic pydantic pyyaml python-dotenv pytest -r requirements-rag.txt
       - run: python -m pytest -m pg -q
+      - run: python -m pytest tests/test_rerank.py -q  # needs numpy, which the default job lacks

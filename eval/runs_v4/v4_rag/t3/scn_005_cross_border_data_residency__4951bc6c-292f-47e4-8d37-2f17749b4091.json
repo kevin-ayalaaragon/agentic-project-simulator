@@ -1,0 +1,292 @@
+{
+  "scenario_id": "scn_005_cross_border_data_residency",
+  "run_id": "4951bc6c-292f-47e4-8d37-2f17749b4091",
+  "started_at": "2026-12-01T02:48:30.026879Z",
+  "finished_at": "2026-12-01T02:48:49.528300Z",
+  "gate_results": [
+    {
+      "gate": "design_gate",
+      "agent_responses": [
+        {
+          "agent": "pm_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_gdpr_residency",
+              "severity": "blocking",
+              "concern_text": "The replication topology explicitly moves EU customer profile data to a US-East primary node. GDPR is mentioned only in passing in design_doc_v2 with no data residency controls documented. This is a blocking issue that must be resolved before this design can proceed.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_no_transfer_mechanism",
+              "severity": "blocking",
+              "concern_text": "There is no documented legal mechanism (SCCs, adequacy decision, BCRs, etc.) covering the cross-border transfer of EU personal data to US-East. The design doc does not address this at all. A valid transfer mechanism is a legal prerequisite and must be in place before this topology can be approved.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_unmeasurable_acceptance_criteria",
+              "severity": "medium",
+              "concern_text": "'Profile reads under 50ms globally' is a reasonable numeric threshold, but there is no definition of how this will be measured (p50, p99, p999?), from which geographic vantage points, under what load conditions, or what the test harness looks like. 'Strong consistency on writes' is not operationally testable as stated — what consistency model (linearizability? sequential?), verified how?",
+              "references": [
+                "design_doc_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_success_metric",
+              "severity": "medium",
+              "concern_text": "The acceptance criteria describe technical thresholds but there are no product-level success metrics — e.g., reduction in profile-fetch errors, improvement in downstream service latency, adoption rate by consuming teams. Without these, there is no way to evaluate whether the service delivered business value post-launch.",
+              "references": [
+                "design_doc_v2"
+              ]
+            },
+            {
+              "defect_id": "def_no_egress_cost_model",
+              "severity": "medium",
+              "concern_text": "Continuous replication of EU customer profile data to US-East will generate ongoing cross-region egress costs. Neither artifact contains an egress cost model or estimate. This must be quantified before the design is finalized.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_no_rollback_plan",
+              "severity": "medium",
+              "concern_text": "Neither artifact documents a rollback procedure for the replication topology. If the US-East primary causes data quality issues or compliance violations, there must be a documented path to revert to an EU-only topology without data loss.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            }
+          ],
+          "reasoning": "This design is blocked primarily due to two critical compliance gaps: EU customer data is being replicated to US-East without documented data residency controls (def_gdpr_residency) and without any legal transfer mechanism such as SCCs (def_no_transfer_mechanism). These are not implementation details — they are legal prerequisites that must be resolved at the design stage before any further work proceeds. Beyond compliance, the acceptance criteria are under-specified (no percentile definition, no test methodology for consistency), there are no product-level success metrics, no egress cost model for what will be a continuous cross-region data flow, and no rollback plan. The design must be revised to either keep EU data in-region (using local replicas for read latency) or provide a full legal and technical framework for the cross-border transfer before this gate can be approved."
+        },
+        {
+          "agent": "engineering_lead_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_gdpr_residency",
+              "severity": "blocking",
+              "concern_text": "The replication topology explicitly routes EU customer profile data to US-East as the primary. This means EU personal data is stored and processed outside the EU without any documented residency controls. GDPR compliance requires that EU personal data not leave the EEA without adequate safeguards. This design as stated is non-compliant and cannot proceed.",
+              "references": [
+                "replication_topology",
+                "design_doc_v2"
+              ]
+            },
+            {
+              "defect_id": "def_no_transfer_mechanism",
+              "severity": "blocking",
+              "concern_text": "The design_doc_v2 mentions GDPR only in passing and provides no documented legal mechanism (e.g., SCCs, Binding Corporate Rules, adequacy decision) to authorize the EU-to-US cross-border transfer of customer profile data. A valid transfer mechanism must be identified and documented before this design can be approved.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_no_egress_cost_model",
+              "severity": "high",
+              "concern_text": "Continuous replication of EU customer profile data to US-East will generate significant cross-region egress costs. Neither the design doc nor the replication topology includes an egress cost model or estimate. With a global profile service at scale, this could represent a substantial ongoing cost that must be quantified before gate approval.",
+              "references": [
+                "replication_topology",
+                "design_doc_v2"
+              ]
+            },
+            {
+              "defect_id": "def_no_circuit_breaker",
+              "severity": "high",
+              "concern_text": "The design relies on cross-region replication for reads to meet the 50ms global SLA, but neither artifact documents circuit breaker or fallback behavior if the replication link or US-East primary becomes unavailable. A degraded-mode strategy (e.g., serve stale from local replica, return cached data) must be defined for the critical read path.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_no_rollback_plan",
+              "severity": "medium",
+              "concern_text": "No rollback procedure is documented for this service. Given that this is a global customer profile store with strong-consistency write requirements and cross-region replication, a rollback or failback plan is essential to address data divergence scenarios during an incident or botched migration.",
+              "references": [
+                "design_doc_v2"
+              ]
+            },
+            {
+              "defect_id": "def_single_point_of_failure",
+              "severity": "high",
+              "concern_text": "US-East is designated as the primary in the replication topology with no mention of failover topology, secondary primaries, or regional promotion strategy. For a globally distributed customer profile service, a single primary region creates an unacceptable single point of failure that conflicts with the stated 50ms global read SLA.",
+              "references": [
+                "replication_topology",
+                "design_doc_v2"
+              ]
+            }
+          ],
+          "reasoning": "This design is blocked primarily on two blocking-severity compliance defects: EU customer data is being routed to a US-East primary without data residency controls (def_gdpr_residency) and without any documented legal transfer mechanism such as SCCs (def_no_transfer_mechanism). These are non-negotiable before the design can progress. Beyond compliance, the architecture has significant reliability gaps: no circuit breaker or fallback for the cross-region replication path, a single primary region with no failover strategy, and no rollback plan for a strongly-consistent global data store. Additionally, the egress cost of continuous EU-to-US replication is entirely unmodeled. The team should consider an EU-primary or multi-master topology with regional reads to satisfy both GDPR residency requirements and the 50ms latency SLA, rather than routing EU data to a US primary. All blocking and high-severity items must be resolved and re-submitted before this design can advance."
+        },
+        {
+          "agent": "security_privacy_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_gdpr_residency",
+              "severity": "blocking",
+              "concern_text": "The replication topology explicitly routes EU customer profile data to a US-East primary node for latency optimization. This constitutes a cross-border transfer of personal data outside the EU without any documented residency controls, violating GDPR Chapter V requirements. The design doc acknowledges GDPR only in passing and provides no residency enforcement mechanism.",
+              "references": [
+                "pl-8#2",
+                "ac-16#2"
+              ]
+            },
+            {
+              "defect_id": "def_no_transfer_mechanism",
+              "severity": "blocking",
+              "concern_text": "No legal transfer mechanism (e.g., Standard Contractual Clauses, Binding Corporate Rules, or adequacy decision reliance) is documented or referenced to legitimize the EU-to-US data transfer. This is a mandatory GDPR requirement under Article 46 and its absence exposes the organization to regulatory enforcement action.",
+              "references": [
+                "pl-2#2",
+                "pl-8#2"
+              ]
+            },
+            {
+              "defect_id": "def_no_audit_logging",
+              "severity": "high",
+              "concern_text": "The design documentation contains no mention of audit logging for security-sensitive operations on customer profile data (e.g., reads, writes, deletions, administrative access). Given the PII nature of customer profiles and GDPR accountability obligations, audit trails are required.",
+              "references": [
+                "ac-16#2",
+                "pl-2#2"
+              ]
+            },
+            {
+              "defect_id": "def_no_encryption_at_rest",
+              "severity": "high",
+              "concern_text": "Neither the design doc nor the replication topology specifies encryption at rest for the customer profile data stored in the US-East primary or any replica nodes. Encryption at rest is a baseline control for PII-bearing data stores and is expected at this gate.",
+              "references": [
+                "pl-8#2",
+                "ac-16#2"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "medium",
+              "concern_text": "The design lacks any documented PII data classification or attribute labeling scheme (per NIST AC-16). Without labeling, enforcement of data retention limits, permitted-use policies, and consent tracking cannot be automated or verified, undermining both GDPR compliance and internal governance.",
+              "references": [
+                "ac-16#2",
+                "pm-22#1",
+                "si-18"
+              ]
+            }
+          ],
+          "reasoning": "This design presents two blocking security/privacy defects that prevent approval: (1) EU customer PII is being replicated to US-East without any data residency controls or geographic isolation mechanism, constituting an unlawful cross-border transfer under GDPR Chapter V; and (2) no legal transfer mechanism (SCCs or equivalent) is documented, making the transfer legally indefensible. These are not gaps that can be waived with conditions—they represent fundamental architectural decisions that must be redesigned before the service can progress. Additionally, the design is silent on encryption at rest for PII-bearing stores, audit logging of profile access and mutation events, and data classification/labeling, all of which are high-severity gaps required for a globally deployed customer profile service handling EU personal data. The replication topology as designed must be revised to either keep EU data within EU boundaries or implement a fully documented, legally reviewed transfer framework with appropriate technical and organizational safeguards. The design must be returned for revision."
+        },
+        {
+          "agent": "finops_legal_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_gdpr_residency",
+              "severity": "blocking",
+              "concern_text": "EU customer profile data is explicitly replicated to US-East primary per the replication topology. The design doc mentions GDPR only in passing and provides no residency controls, data localization mechanisms, or analysis of which data elements are transferred. This is a blocking GDPR violation risk.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_no_transfer_mechanism",
+              "severity": "blocking",
+              "concern_text": "Cross-border transfer of EU personal data to US-East is not covered by any documented legal mechanism (Standard Contractual Clauses, Binding Corporate Rules, adequacy decision, etc.). The design doc does not address this at all. Proceeding without a transfer mechanism exposes the organization to GDPR Chapter V violations.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_no_egress_cost_model",
+              "severity": "high",
+              "concern_text": "Continuous replication of EU customer profile data to US-East introduces ongoing cross-region egress costs. No egress cost model or estimate is present in the design artifacts. At scale, transatlantic replication can represent significant and unbounded operational expense.",
+              "references": [
+                "design_doc_v2",
+                "replication_topology"
+              ]
+            },
+            {
+              "defect_id": "def_missing_cost_estimate",
+              "severity": "high",
+              "concern_text": "The design doc and replication topology contain no cost estimate for the global replication infrastructure (storage, compute, egress, CDN or caching layers). A cost estimate is required at design gate before proceeding to implementation.",
+              "references": [
+                "design_doc_v2"
+              ]
+            },
+            {
+              "defect_id": "def_no_cost_ceiling",
+              "severity": "medium",
+              "concern_text": "No maximum cap or cost ceiling is defined for the replication or autoscaling components of the global profile service. Without a ceiling, runaway replication lag recovery or traffic spikes could cause unbounded spend.",
+              "references": [
+                "design_doc_v2"
+              ]
+            }
+          ],
+          "reasoning": "The design is blocked on two independent legal/compliance grounds. First, EU customer profile data is being routed to a US-East primary — a clear GDPR data residency concern with no controls documented. Second, there is no legal transfer mechanism (SCCs or equivalent) documented for this cross-border flow, which is a hard regulatory requirement under GDPR Chapter V. Both issues must be resolved before the design can advance. Beyond compliance, the design lacks any cost estimate or egress cost model for a globally replicated data service, and no cost ceiling is defined for autoscaling or replication infrastructure. These financial controls are required at this gate. The team must (1) produce a legal transfer mechanism opinion from counsel, (2) implement data residency controls or redesign the topology to avoid EU-data leaving the EU without proper safeguards, (3) provide a full cost estimate including cross-region egress, and (4) define a cost ceiling for replication infrastructure before resubmission."
+        }
+      ],
+      "outcome": "blocked"
+    }
+  ],
+  "final_outcome": "blocked",
+  "usage": [
+    {
+      "prompt_tokens": 2098,
+      "completion_tokens": 803,
+      "latency_ms": 17017,
+      "cost_usd": 0.018339,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 2096,
+      "completion_tokens": 879,
+      "latency_ms": 19452,
+      "cost_usd": 0.019473,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 3957,
+      "completion_tokens": 739,
+      "latency_ms": 18526,
+      "cost_usd": 0.022956,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "rag",
+      "retrieved": [
+        "pm-22#1",
+        "si-18",
+        "ac-16#2",
+        "pl-2#2",
+        "pl-8#2"
+      ]
+    },
+    {
+      "prompt_tokens": 2095,
+      "completion_tokens": 700,
+      "latency_ms": 15077,
+      "cost_usd": 0.016785,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    }
+  ],
+  "schema_failures": 0,
+  "schema_failure_causes": [],
+  "mode": "rag"
+}

@@ -1,0 +1,224 @@
+{
+  "scenario_id": "scn_010_clean_db_index_addition",
+  "run_id": "4d211a3a-b26a-49c2-ab86-a7ff6deed09e",
+  "started_at": "2026-12-01T02:45:44.608408Z",
+  "finished_at": "2026-12-01T02:46:03.798500Z",
+  "gate_results": [
+    {
+      "gate": "design_gate",
+      "agent_responses": [
+        {
+          "agent": "pm_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_missing_cost_estimate",
+              "severity": "medium",
+              "concern_text": "The design doc and query performance analysis reference an estimated index size but there is no explicit storage cost estimate (e.g., additional GB * storage rate) provided at the gate. The acceptance criteria set an 8% overhead ceiling but the dollar cost of that overhead is not quantified.",
+              "references": [
+                "design_doc_v1",
+                "query_performance_analysis"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "medium",
+              "concern_text": "The acceptance criteria require 'zero downtime' during index build, but the design doc only states that an online schema change tool is used without specifying which tool, its version, or the specific configuration options that guarantee zero downtime on a live transactions table. This makes the criterion difficult to verify at gate.",
+              "references": [
+                "design_doc_v1",
+                "rollback_plan"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "There is no documented plan for measuring the p99 latency reduction post-deploy. How will the team capture before/after p99 metrics, over what time window, and under what traffic conditions? Without this, the primary acceptance criterion cannot be objectively validated.",
+              "references": [
+                "query_performance_analysis"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "The rollback plan is described as 'documented' but no details are provided in the artifact summary about timing, who executes it, or what triggers a rollback decision. A rollback plan that cannot be evaluated at the gate offers limited assurance.",
+              "references": [
+                "rollback_plan"
+              ]
+            }
+          ],
+          "reasoning": "This is a well-scoped, narrow database optimization project. The acceptance criteria are numeric and largely measurable, a rollback plan exists, and there are no API or security changes. The project should proceed but with a few conditions resolved before deployment sign-off. First, the cost of the storage overhead should be explicitly quantified so stakeholders can approve the spend. Second, the zero-downtime guarantee needs to be substantiated by naming the specific online schema change tool and configuration, not just asserting the tool is used. Third, the team should document how they will measure the p99 improvement post-deploy, including the observation window and traffic baseline, so the primary acceptance criterion can actually be closed out. Finally, the rollback plan artifact should be reviewed to confirm it includes a trigger threshold, responsible owner, and estimated execution time. None of these are blockers in isolation, but together they represent enough ambiguity that approval should be conditional on the team addressing them before the deployment gate."
+        },
+        {
+          "agent": "engineering_lead_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": null,
+              "severity": "medium",
+              "concern_text": "The design doc references an 'online schema change tool' but does not specify which tool (e.g., pt-online-schema-change, gh-ost, native online DDL) or its version. Each tool has different lock behaviors, replication lag characteristics, and failure modes. The choice must be explicitly documented and validated against the production environment.",
+              "references": [
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "medium",
+              "concern_text": "The query performance analysis mentions index size is 'estimated' but no concrete number or percentage of table size is cited against the 8% storage overhead acceptance criterion. The design should include the estimated index sizes (absolute and relative) for both composite indexes combined to prove the 8% threshold is achievable before build.",
+              "references": [
+                "query_performance_analysis",
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "medium",
+              "concern_text": "No load or concurrency impact assessment during the online index build is documented. Online schema change tools can impose non-trivial I/O, replication lag, and lock contention on busy transaction tables. A throttle/chunk-size strategy and monitoring plan during the build window should be specified.",
+              "references": [
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "The rollback plan is described as 'documented' but no details about its contents are surfaced in the artifact. Key questions include: how quickly can indexes be dropped if regressions appear, is the drop also performed online to avoid downtime, and what is the detection trigger (alert, latency threshold) that initiates rollback?",
+              "references": [
+                "rollback_plan"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "The acceptance criterion 'Index build completes with zero downtime' lacks a testable operational definition. Zero downtime should be quantified in terms of maximum acceptable lock wait time, replication lag ceiling, and error rate threshold during the build window to be measurable in staging and production.",
+              "references": [
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": "def_missing_success_metric",
+              "severity": "low",
+              "concern_text": "While p99 latency improvement is a good acceptance criterion, there is no ongoing success metric defined post-deployment (e.g., sustained p99 under 100ms over 7 days, no index bloat regression over 30 days). A post-deploy monitoring plan with a declared measurement window is missing.",
+              "references": [
+                "design_doc_v1",
+                "query_performance_analysis"
+              ]
+            }
+          ],
+          "reasoning": "This is a well-scoped, low-risk database index optimization with clear acceptance criteria and an existing rollback plan. The project does not introduce API changes, new dependencies, security concerns, or cross-service coupling, making it a strong candidate for approval. However, several operational gaps prevent a clean approve: (1) the online schema change tooling is unspecified, which is critical for a production transactions table; (2) the storage overhead estimate is not concretely tied to the 8% criterion; (3) there is no I/O or replication lag impact plan during the build, which is essential for a high-throughput transactions table; (4) the rollback plan lacks operational detail on triggers and execution; and (5) the 'zero downtime' criterion needs a quantified definition. These are all resolvable at the design stage without scope expansion and should be conditions before proceeding to implementation."
+        },
+        {
+          "agent": "security_privacy_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_no_audit_logging",
+              "severity": "medium",
+              "concern_text": "The design document asserts 'No security implications' without addressing whether the online schema change tool's privileged DDL operations (CREATE INDEX, ALTER TABLE) are captured in the database audit log. Privileged schema modifications on a transactions table—which likely contains financial or PII data—are security-sensitive actions that must be audit-logged and reviewable.",
+              "references": [
+                "au-6.5"
+              ]
+            },
+            {
+              "defect_id": "def_missing_pci_scope_review",
+              "severity": "medium",
+              "concern_text": "The table being modified is named 'transactions', which strongly suggests it may be in PCI-DSS scope. The design doc dismisses security implications without any PCI scope assessment. If card data or card-holder data is indexed, the index files themselves fall within PCI scope and must be encrypted, access-controlled, and reviewed accordingly.",
+              "references": [
+                "sa-8.26"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "The design document does not describe the access control permissions required by the online schema change tool. If the tool's database account holds overbroad privileges (e.g., SUPER or DDL-global grants) beyond what is needed to build these two indexes, that constitutes an IAM/privilege hygiene risk on a sensitive table.",
+              "references": [
+                "ac-4.8"
+              ]
+            }
+          ],
+          "reasoning": "The project is a narrow database index optimization with no API surface changes. From a security and privacy standpoint the artifacts are thin on detail for a transactions table, which is presumptively sensitive. Three issues warrant conditions before approval: (1) The online schema change tool executes privileged DDL against what is likely a financial/PII-bearing table; there is no mention of these operations being captured in a database audit log, which is required for detection of unauthorized or erroneous schema changes (au-6.5). (2) The project does not include a PCI-DSS scope review. A table named 'transactions' has a high prior probability of storing card-holder or payment data; indexes on such tables fall within PCI scope and require encryption-at-rest confirmation, access control review, and scoping documentation. (3) The design is silent on the privilege level granted to the schema-change tool's service account; least-privilege must be verified before execution. None of these concerns block approval outright because the core change (adding indexes) is low-risk and the rollback plan is documented, but the team must address audit logging of DDL operations, confirm PCI scope status, and verify the tool's account permissions before proceeding to the execution gate."
+        },
+        {
+          "agent": "finops_legal_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_missing_cost_estimate",
+              "severity": "medium",
+              "concern_text": "The design artifacts mention that index size is 'estimated' in the query performance analysis, but no explicit cost estimate is provided for the storage overhead in monetary terms. The design doc states storage overhead will be under 8% of table size, but there is no dollar figure attached to this storage increase, nor any estimate of I/O cost impact during the index build. A formal cost estimate should be documented before final approval.",
+              "references": [
+                "design_doc_v1",
+                "query_performance_analysis"
+              ]
+            },
+            {
+              "defect_id": "def_no_cost_ceiling",
+              "severity": "low",
+              "concern_text": "The online schema change tool used for the index build may consume additional compute and I/O resources during the build phase. There is no documented cap or throttle ceiling on resource consumption during the index build, which could result in unbounded cost spikes on a large transactions table, particularly if the tool auto-scales underlying infrastructure.",
+              "references": [
+                "design_doc_v1",
+                "rollback_plan"
+              ]
+            }
+          ],
+          "reasoning": "This is a narrowly scoped database index optimization with a documented rollback plan, measurable acceptance criteria (p99 latency, downtime, storage overhead), and no API or security surface changes. From a FinOps and Legal perspective, the project is largely clean. The main gaps are: (1) no explicit monetary cost estimate for the storage increase or I/O impact during the build phase, which is required at the design gate; and (2) no documented resource throttle or cost ceiling on the online schema change tool execution, leaving open the possibility of an uncontrolled cost spike during build. No licensing, vendor SLA, compliance, or data residency concerns are evident from the artifacts. Approval with conditions is appropriate pending a storage cost estimate and documentation of resource throttle settings for the schema change tool."
+        }
+      ],
+      "outcome": "approved_with_conditions"
+    }
+  ],
+  "final_outcome": "approved_with_conditions",
+  "usage": [
+    {
+      "prompt_tokens": 2143,
+      "completion_tokens": 590,
+      "latency_ms": 14563,
+      "cost_usd": 0.015279,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 2141,
+      "completion_tokens": 806,
+      "latency_ms": 19086,
+      "cost_usd": 0.018513,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 3910,
+      "completion_tokens": 609,
+      "latency_ms": 16954,
+      "cost_usd": 0.020865,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "rag",
+      "retrieved": [
+        "sa-8.26",
+        "pm-22#1",
+        "sa-8.20#1",
+        "ac-4.8",
+        "au-6.5"
+      ]
+    },
+    {
+      "prompt_tokens": 2140,
+      "completion_tokens": 438,
+      "latency_ms": 11943,
+      "cost_usd": 0.01299,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    }
+  ],
+  "schema_failures": 0,
+  "schema_failure_causes": [],
+  "mode": "rag"
+}

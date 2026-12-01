@@ -1,0 +1,271 @@
+{
+  "scenario_id": "scn_002_vague_acceptance_criteria",
+  "run_id": "443b3d5d-1aba-4f29-9e71-f35765bfed87",
+  "started_at": "2026-12-01T02:41:39.439394Z",
+  "finished_at": "2026-12-01T02:42:00.840033Z",
+  "gate_results": [
+    {
+      "gate": "design_gate",
+      "agent_responses": [
+        {
+          "agent": "pm_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_unmeasurable_acceptance_criteria",
+              "severity": "blocking",
+              "concern_text": "All three acceptance criteria are unmeasurable as written. 'Customers love the new checkout', 'conversion improves significantly', and 'page feels fast' have no numeric thresholds, baselines, or testable definitions. There is no way to determine at release whether this project succeeded or failed.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_success_metric",
+              "severity": "blocking",
+              "concern_text": "There are no defined success metrics anywhere in the PRD. Missing are: a conversion rate target (e.g., +X% over baseline), a page performance target (e.g., LCP < Xms), and a customer satisfaction benchmark (e.g., CSAT or NPS threshold). Without these the project cannot be evaluated post-launch.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_scope_too_broad",
+              "severity": "high",
+              "concern_text": "The PRD bundles six distinct feature areas into a single design gate review. This increases integration risk, makes root-cause analysis of post-launch metric changes impossible, and bloats the blast radius of any rollback. Strongly recommend decomposing into separate scoped releases.",
+              "references": [
+                "prd_v2"
+              ]
+            }
+          ],
+          "reasoning": "This PRD cannot pass the design gate in its current state. The core issue is that none of the three acceptance criteria are testable: 'love', 'significantly', and 'feels fast' are entirely subjective and have no numeric anchors. This is a blocking defect because the team will have no objective basis for a go/no-go launch decision, and post-launch impact cannot be measured. Compounding this, there are no success metrics anywhere in the document to compensate for the weak AC wording. Additionally, bundling six feature areas into one initiative at this gate is a high-severity scope concern—it makes attribution of any metric movement ambiguous and rollback disproportionately costly. The PRD must be revised to: (1) define measurable, baseline-relative thresholds for conversion rate, page performance (e.g., Core Web Vitals), and customer satisfaction; (2) add explicit success metrics with owners and measurement plans; and (3) seriously consider decomposing the six feature areas into sequenced, independently shippable releases before returning for gate approval."
+        },
+        {
+          "agent": "engineering_lead_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_unmeasurable_acceptance_criteria",
+              "severity": "blocking",
+              "concern_text": "All three acceptance criteria ('customers love the new checkout', 'conversion improves significantly', 'page feels fast') are entirely subjective and non-numeric. There are no defined thresholds, baselines, or test conditions. This makes it impossible to determine whether the project has succeeded or failed at any gate.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_scope_too_broad",
+              "severity": "high",
+              "concern_text": "The PRD bundles six distinct feature areas into a single initiative passing through one gate. This increases blast radius for rollbacks, makes incremental delivery difficult, and complicates attribution of any measured outcome to a specific change.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_success_metric",
+              "severity": "blocking",
+              "concern_text": "There is no measurable success metric defined anywhere in the PRD. 'Conversion improves significantly' is not a metric — a metric would include a baseline conversion rate, a target delta (e.g., +2pp), a measurement window, and a statistical significance threshold.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_no_rollback_plan",
+              "severity": "high",
+              "concern_text": "With six feature areas bundled together and no rollback procedure documented, any production incident would leave the team without a clear path to revert. Each feature area should have its own rollback or feature-flag kill-switch documented.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_pci_scope_review",
+              "severity": "high",
+              "concern_text": "Checkout improvements inherently touch the payment flow. There is no mention of a PCI scope review or assessment in prd_v2. Any change to checkout pages or flows that touches card data must include a documented PCI DSS scope assessment before design is approved.",
+              "references": [
+                "prd_v2"
+              ]
+            }
+          ],
+          "reasoning": "This PRD cannot pass the design gate in its current state. The most critical defects are the entirely unmeasurable acceptance criteria and the absence of any numeric success metric — without these, no gate review body can objectively approve or reject the work at a later stage, and the team has no exit criterion. The scope bundling six feature areas compounds risk: it enlarges the blast radius of any regression, makes A/B attribution ambiguous, and raises the probability that partially-complete work ships together. Additionally, checkout is a PCI-sensitive surface area and no scope review is documented, which is a mandatory step before engineering design proceeds. A rollback plan is also absent for what is a high-traffic, revenue-critical flow. Required remediation before re-submission: (1) rewrite each acceptance criterion with numeric thresholds, baselines, and measurement windows; (2) either scope down to fewer feature areas per gate or justify the bundling with a sequencing plan and per-feature rollback strategy; (3) attach or reference a PCI scope assessment; (4) document rollback and feature-flag strategy per feature area."
+        },
+        {
+          "agent": "security_privacy_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_missing_pci_scope_review",
+              "severity": "blocking",
+              "concern_text": "The checkout initiative touches payment flows but the PRD contains no PCI-DSS scope assessment. Any handling of card data (PANs, CVVs, expiry dates) without an explicit scope review and scoping boundary definition is a blocking compliance risk.",
+              "references": [
+                "pl-2#2"
+              ]
+            },
+            {
+              "defect_id": "def_no_audit_logging",
+              "severity": "high",
+              "concern_text": "The PRD describes six checkout feature areas but includes no mention of audit logging for security-sensitive actions such as payment submission, authentication changes, or order mutations. Without audit logging, forensic investigation and regulatory compliance are impossible.",
+              "references": [
+                "pl-2#2",
+                "ac-16#2"
+              ]
+            },
+            {
+              "defect_id": "def_pii_in_logs",
+              "severity": "high",
+              "concern_text": "No logging redaction policy is described anywhere in the PRD. Checkout flows collect names, addresses, email addresses, and potentially card details. Without explicit redaction controls, PII is at risk of being written to logs in cleartext.",
+              "references": [
+                "si-18",
+                "pm-22#1"
+              ]
+            },
+            {
+              "defect_id": "def_no_encryption_at_rest",
+              "severity": "high",
+              "concern_text": "The PRD does not address encryption at rest for any customer data persisted during checkout (e.g., saved addresses, order records, partial card tokens). Sensitive data stores must be identified and their encryption posture documented at design time.",
+              "references": [
+                "pl-2#2",
+                "ac-16#2"
+              ]
+            },
+            {
+              "defect_id": "def_overbroad_iam",
+              "severity": "medium",
+              "concern_text": "With six feature areas bundled into one initiative and no security design artifact, there is no evidence that IAM roles for new services or lambdas will follow least-privilege. Overbroad permissions are a common outcome of multi-scope initiatives lacking per-service IAM review.",
+              "references": [
+                "pl-2#2"
+              ]
+            },
+            {
+              "defect_id": "def_no_log_retention",
+              "severity": "medium",
+              "concern_text": "No log retention policy is defined in the PRD. PCI-DSS requires audit logs to be retained for at least one year. Without a defined retention policy at design time, compliance gaps are likely to be discovered late.",
+              "references": [
+                "pl-2#2"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "medium",
+              "concern_text": "The PRD provides no system security and privacy plan (NIST PL-2) or privacy impact assessment. For a checkout system handling PII and payment data, documenting privacy controls, data flows, and residency requirements is mandatory before proceeding to implementation.",
+              "references": [
+                "pl-2#2",
+                "pm-22#1",
+                "si-18"
+              ]
+            }
+          ],
+          "reasoning": "This design submission is blocked on security and privacy grounds. The most critical issue is the complete absence of a PCI-DSS scope review for a checkout initiative that by definition processes payment card data. Beyond PCI, there is no audit logging strategy, no PII redaction policy for logs, no encryption-at-rest specification for customer data stores, no IAM least-privilege plan, and no log retention policy. The PRD also lacks any system security or privacy plan (NIST PL-2/PM-22), which means privacy impact has not been assessed for the PII lifecycle covering names, addresses, emails, and payment details collected at checkout. These are not minor omissions — they represent foundational security and compliance controls that must be designed in, not retrofitted. The initiative should not advance past the design gate until a security and privacy design annex is produced that addresses PCI scoping, audit logging, PII handling in logs, encryption at rest, IAM boundaries, and log retention."
+        },
+        {
+          "agent": "finops_legal_agent",
+          "gate": "design_gate",
+          "decision": "block",
+          "concerns": [
+            {
+              "defect_id": "def_unmeasurable_acceptance_criteria",
+              "severity": "blocking",
+              "concern_text": "All three acceptance criteria ('customers love the new checkout', 'conversion improves significantly', 'page feels fast') are entirely subjective and contain no numeric thresholds, baselines, or testable definitions. This makes it impossible to objectively gate release or sign off on success at any subsequent lifecycle stage.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_scope_too_broad",
+              "severity": "high",
+              "concern_text": "The PRD bundles six distinct feature areas into a single initiative at the design gate. This creates compounding risk across cost estimation, vendor dependency tracking, and legal review, as each feature area may have different compliance and cost profiles that cannot be properly evaluated in aggregate.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_success_metric",
+              "severity": "high",
+              "concern_text": "There are no measurable success metrics defined anywhere in the PRD. Terms like 'significantly' and 'fast' are undefined. Without a numeric conversion rate target, latency SLO, or satisfaction score, there is no basis for FinOps to validate ROI or for Legal to assess scope of data processing obligations.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_cost_estimate",
+              "severity": "blocking",
+              "concern_text": "The PRD covers six feature areas with no cost estimate provided for infrastructure, third-party services, or incremental compute spend. No cost ceiling or unit economics are documented. This project cannot be approved at the design gate without a cost estimate and spending cap.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_missing_pci_scope_review",
+              "severity": "blocking",
+              "concern_text": "This is a checkout improvements initiative, which by definition touches payment flows and likely card data. There is no PCI scope assessment, scoping reduction rationale, or tokenization boundary documented in the PRD. This is a blocking compliance gap prior to any design approval.",
+              "references": [
+                "prd_v2"
+              ]
+            },
+            {
+              "defect_id": "def_no_cost_ceiling",
+              "severity": "high",
+              "concern_text": "With six feature areas and no defined compute or autoscaling caps, there is unbounded resource exposure risk. No maximum spend ceiling is documented, meaning infrastructure costs could scale without limit during or after launch.",
+              "references": [
+                "prd_v2"
+              ]
+            }
+          ],
+          "reasoning": "This PRD cannot be approved at the design gate for multiple blocking reasons. First, all acceptance criteria are unmeasurable and subjective, which is a foundational problem for any downstream gate review or ROI validation. Second, as a checkout initiative, there is a mandatory PCI scope review that is entirely absent — this alone is a blocking compliance issue. Third, six feature areas are bundled together with no cost estimate, no cost ceiling, and no vendor SLA documentation, making it impossible to perform responsible FinOps review. The project must at minimum: (1) define numeric, testable acceptance criteria with baselines and targets; (2) complete a PCI scoping assessment and document card data boundaries; (3) provide a cost estimate with a maximum spend ceiling per feature area; (4) consider decomposing the six feature areas into scoped releases to enable proper per-area compliance and cost review. The initiative is blocked until these items are resolved."
+        }
+      ],
+      "outcome": "blocked"
+    }
+  ],
+  "final_outcome": "blocked",
+  "usage": [
+    {
+      "prompt_tokens": 2071,
+      "completion_tokens": 558,
+      "latency_ms": 13214,
+      "cost_usd": 0.014583,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 2069,
+      "completion_tokens": 709,
+      "latency_ms": 16303,
+      "cost_usd": 0.016842,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 3940,
+      "completion_tokens": 853,
+      "latency_ms": 21178,
+      "cost_usd": 0.024615,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "rag",
+      "retrieved": [
+        "si-18",
+        "pl-2#2",
+        "pm-22#1",
+        "pe-3",
+        "ac-16#2"
+      ]
+    },
+    {
+      "prompt_tokens": 2068,
+      "completion_tokens": 767,
+      "latency_ms": 16284,
+      "cost_usd": 0.017709,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    }
+  ],
+  "schema_failures": 0,
+  "schema_failure_causes": [],
+  "mode": "rag"
+}
