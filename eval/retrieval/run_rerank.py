@@ -102,11 +102,11 @@ def main() -> int:
             m: [round(x, 4) for x in bootstrap_ci({q: reranked[q][m] - base[q][m] for q in base if q in qrels}, seed=0)]
             for m in METRICS},
         "pool_recall": summarize(pool, group_of, ("pool_recall",))["summary"],
-        # One run on one CPU; machine-dependent, so not part of any regression check.
-        "rerank_median_ms": round(median(ranked["ms"]), 1),
     }
     OUT.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({k: result[k] for k in ("paired_change_vs_vector", "pool_recall", "rerank_median_ms")}, indent=1))
+    print(json.dumps({k: result[k] for k in ("paired_change_vs_vector", "pool_recall")}, indent=1))
+    # Wall-clock on this machine: printed, not written, so rerank.json stays reproducible.
+    print(f"rerank median latency: {median(ranked['ms']):.0f} ms per query")
     return 0
 
 

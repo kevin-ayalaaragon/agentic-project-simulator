@@ -2,6 +2,7 @@
 pgvector baseline, reranking reorders only the non-exact candidates, and the model
 pin is enforced. No model download, no database."""
 
+import hashlib
 import json
 
 import pytest
@@ -49,3 +50,15 @@ def test_reranker_model_file_must_match_the_pinned_hash(tmp_path):
     path.write_bytes(b"not the pinned model")
     with pytest.raises(RuntimeError, match="hash mismatch"):
         verify_model_file(tmp_path, MODEL, REVISION, MODEL_FILE, MODEL_SHA256)
+
+
+def test_pinned_file_is_rejected_when_another_revision_is_loaded(tmp_path):
+    from rag.embed import verify_model_file
+
+    model_dir = tmp_path / f"models--{MODEL.replace('/', '--')}"
+    (model_dir / "snapshots" / REVISION / MODEL_FILE).parent.mkdir(parents=True)
+    (model_dir / "snapshots" / REVISION / MODEL_FILE).write_bytes(b"pinned")
+    (model_dir / "refs").mkdir()
+    (model_dir / "refs" / "main").write_text("newer-upstream-revision")
+    with pytest.raises(RuntimeError, match="not the pinned"):
+        verify_model_file(tmp_path, MODEL, REVISION, MODEL_FILE, hashlib.sha256(b"pinned").hexdigest())

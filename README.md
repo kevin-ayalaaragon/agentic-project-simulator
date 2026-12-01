@@ -93,7 +93,7 @@ V4 builds the L3 retrieval layer and asks whether search over a real standards c
 | Recall@5, paraphrase (10) | 0.33 [0.13, 0.53] | 0.30 [0.07, 0.53] | |
 | Recall@5, scenario queries (4) | 0.00 | 0.12 [0.00, 0.38] | |
 | Pool recall: relevant controls anywhere in the top 50 | | 0.75 all; 0.83 paraphrase; 0.23 scenario | |
-| Rerank latency per query (50 pairs, one CPU) | | 4.1 s median | |
+| Rerank latency per query (50 pairs, one CPU; one-off measurement, printed by the script, not stored) | | 4.1 s median | |
 
 Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the net effect is consistent with zero. Pool recall separates two different failures:
 

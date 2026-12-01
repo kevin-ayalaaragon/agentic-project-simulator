@@ -33,7 +33,6 @@
     }
   },
   "queries": 19,
-  "rerank_median_ms": 4084.2,
   "reranker": {
     "model": "Xenova/ms-marco-MiniLM-L-6-v2",
     "revision": "a09144355adeed5f58c8ed011d209bf8ee5a1fec"

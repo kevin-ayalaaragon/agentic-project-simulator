@@ -18,10 +18,11 @@ from pathlib import Path
 import yaml
 
 from eval.metrics.citations import citation_stats
+from eval.runners.run_scenario import RAG_ROLES
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = {"v3_control": ROOT / "eval" / "trials" / "v3_control", "v4_rag": ROOT / "eval" / "runs_v4" / "v4_rag"}
-ROLE = "security_privacy_agent"
+(ROLE,) = {role.value for role in RAG_ROLES}  # this script assumes one retrieving role
 
 
 def main() -> int:
@@ -37,14 +38,15 @@ def main() -> int:
         tags, cites = Counter(), Counter()
         for path in sorted(root.glob("t*/*.json")):
             run = json.loads(path.read_text(encoding="utf-8"))
-            for response in run["gate_results"][0]["agent_responses"]:
-                if response["agent"] != ROLE:
-                    continue
-                for concern in response["concerns"]:
-                    tags["concerns"] += 1
-                    defect_owner = owner.get((run["scenario_id"], concern.get("defect_id")))
-                    if defect_owner:
-                        tags["own role" if defect_owner == ROLE else "other roles"] += 1
+            for gate in run["gate_results"]:
+                for response in gate["agent_responses"]:
+                    if response["agent"] != ROLE:
+                        continue
+                    for concern in response["concerns"]:
+                        tags["concerns"] += 1
+                        defect_owner = owner.get((run["scenario_id"], concern.get("defect_id")))
+                        if defect_owner:
+                            tags["own role" if defect_owner == ROLE else "other roles"] += 1
             if name != "v4_rag":  # control-mode references are free-text artifact pointers, not chunk IDs
                 continue
             stats = citation_stats(run, {ROLE}, labels.get(run["scenario_id"]))
