@@ -104,7 +104,23 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 
 **One Postgres store, not a separate vector database.** Postgres was already the only database in the author's projects, the CI service-container pattern already existed, and an exact scan doubles as the ground truth an approximate index would be measured against. This avoided two dependencies (Chroma and a BM25 library). An HNSW index is deferred until the corpus outgrows exact search.
 
-**`--mode rag` is built and tested offline; it has not run against the API yet.** It is control mode plus the top five retrieved controls for the security/privacy reviewer only, since NIST 800-53 barely covers the other roles, which run as control. Keeping the artifact text means a comparison with V3 control isolates the effect of retrieval. The retrieval query is built from the project state, artifacts, and role, never from the scenario record that holds the seeded defects; tests check the function signature and that no seeded-defect ID or description appears verbatim in any query. Each concern's `references` field is narrowed per call to an enum of the chunk IDs actually shown, so a citation cannot point at a control the agent never saw. Anthropic's Citations feature cannot be combined with structured outputs, which is why validity is enforced by the schema instead. Citation relevance (the share of cited controls labeled relevant) measures correctness. A 3 × 10 run costs about $3 and is held for approval.
+**`--mode rag` design.** It is control mode plus the top five retrieved controls for the security/privacy reviewer only, since NIST 800-53 barely covers the other roles, which run as control. Keeping the artifact text means a comparison with V3 control isolates the effect of retrieval. The retrieval query is built from the project state, artifacts, and role, never from the scenario record that holds the seeded defects; tests check the function signature and that no seeded-defect ID or description appears verbatim in any query. Each concern's `references` field is narrowed per call to an enum of the chunk IDs actually shown, so a citation cannot point at a control the agent never saw. Anthropic's Citations feature cannot be combined with structured outputs, which is why validity is enforced by the schema instead. Citation relevance (the share of cited controls labeled relevant) measures correctness.
+
+**RAG mode end to end: grounded citations, no recall gain, and a wider security scope.** 3 trials × 10 scenarios against V3 control, with the store on Neon Postgres + pgvector; the runs are in `eval/runs_v4/v4_rag/`, and `python -m eval.compare_rag` plus the `compare_trials` command in its docstring recompute every number here.
+
+| Metric | V3 control | V4 rag |
+|--------|------------|--------|
+| Format pass rate / retries | 120/120, 0 | 120/120, 0 |
+| Tagged recall, mean of 3 trials | 1.00 | 1.00 |
+| Strict precision (per trial) | 0.21 / 0.22 / 0.21 | 0.23 / 0.23 / 0.24 |
+| Security reviewer: seeded defects tagged, own role / other roles | 9 / 5 | 9 / 18 |
+| Security reviewer: concerns citing a retrieved chunk | n/a | 98% (169/172) |
+| Citation relevance (labeled scenarios) | n/a | 14% (18/125 cited chunks) |
+| Cost per scenario | $0.072 | $0.078 (+8%) |
+
+- **Recall could not move.** It was already 1.00 in V3 control, and the security reviewer's own defects were caught in every trial either way.
+- **The precision gain is out-of-role tagging, not a better security review.** The security reviewer tagged other roles' seeded defects (vendor-call availability, unbounded compute, the ledger dependency cycle) 18 times against 5. Retrieved controls from families such as system and communications protection and contingency planning likely pulled it toward engineering concerns. Strict precision counts those as hits, so it rose; the persona judge would score the same concerns as encroachment.
+- **Citations are grounded but mostly not relevant.** Nearly every concern cites a chunk the reviewer was shown, but only 14% of cited chunks are controls the owner labeled relevant. That matches the retrieval layer's weakest result: scenario queries put only 23% of relevant controls in the top 50 (see the rerank table above). Better scenario queries, not more generation, are the next lever.
 
 **Limits.** Samples of 10, 4, and 5 queries give wide, overlapping intervals (the four-query scenario row's intervals carry almost no information); read the table as direction, not proof. The keyword arm ranks with Postgres `ts_rank_cd`, which has no inverse-document-frequency term, so it is not BM25. The labeler had read the scenario answer key, which the label file discloses. The corpus is about 160k tokens and would fit in context, so the case for retrieval here is cost and selectivity rather than size: the full catalog would add roughly $0.48 of input to every role call, against a few cents for five chunks.
 
@@ -113,7 +129,7 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 - **Success measures first.** Control-level Recall@k and MRR with intervals were fixed before retrieval was built. Draft labels were written before any search ran, then replaced by the owner's blind judgments and frozen as label v1; changing them requires a new label version.
 - **Plan checked against the code before building.** A review of the plan against the runner changed the scope: rag mode is limited to the one role the corpus covers, keeps the artifact text so the comparison with V3 isolates retrieval, and builds its query from inputs that cannot carry the answer key.
 - **Reuse over new infrastructure.** Postgres + pgvector replaced a planned Chroma store (see above), and the CI job reuses a Postgres service-container pattern already in use.
-- **Spend gated.** The only paid step, a 3 × 10 rag-mode run (about $3), waits for approval; the repo's rule is to ask before anything that calls the API. Everything else, including the regression gate, runs offline at no cost.
+- **Spend gated.** The only paid step, a 3 × 10 rag-mode run (about $2.34 in the end), ran only after approval; the repo's rule is to ask before anything that calls the API. Everything else, including the regression gate, runs offline at no cost.
 - **Security review with triage.** No blocking findings. Applied: the embedding model file is hash-checked on load, retrieval dependencies are pinned, and the store reloads whenever the corpus or vector files change.
 - **Status stated as it is.** Unrun work is marked unrun, the null result on fusion is reported, and the scenario-query fix is listed as next rather than applied.
 
@@ -166,7 +182,7 @@ Status of the V1 failure modes after V2 and V3:
 - Done in V2: L1 retries fell from 4 across three V1 trials to 0 across three V2 trials (120 agent calls each) with grammar-constrained structured outputs (V2 Results).
 - Tagged recall matched true recall (1.00) in V3 once artifact text was available; the one-defect-per-concern constraint is still unbuilt and matters once harder scenarios move recall off the ceiling.
 - Strict precision rose from 0.10 to 0.11 in V1 and V2 to 0.21 to 0.24 in V3 once artifact text was available. The remaining lever is persona-prompt tightening now targeted by the measured drift asymmetry (PM at 0.55 and engineering lead at 0.63 in-persona are the weak prompts; their dominant leak directions are documented above).
-- Retrieval (V4): drop the shared preamble from scenario queries and report it as a second iteration on the same frozen labels; run the 3 × 10 rag-mode comparison against V3 control (about $3, needs approval); add an HNSW index only when the corpus outgrows exact search, measured against the exact-scan results; rerank the hybrid arm's pool (needs Postgres) and compare `bge-reranker-base` against the MiniLM row.
+- Retrieval (V4): drop the shared preamble from scenario queries and report it as a second iteration on the same frozen labels; add an HNSW index only when the corpus outgrows exact search, measured against the exact-scan results; rerank the hybrid arm's pool (needs Postgres) and compare `bge-reranker-base` against the MiniLM row.
 - A cross-cutting "release coordinator" agent for systemic concerns (dependency cycles, sequencing, multi-service coordination) is lower priority: the roles missed `scn_007` from project state alone (initial V2: 0 of 6), but caught it in 3 of 3 V3 trials once artifact text was available.
 
 ## Repository Layout
@@ -198,9 +214,11 @@ Status of the V1 failure modes after V2 and V3:
 │   │   └── judge_validation/   # 45 human-labeled turns + agreement scorer
 │   ├── runs/                   # V1 baseline ScenarioRun JSONs (read-only)
 │   ├── trials/                 # 3-trial runs behind the V2 and V3 Results tables
+│   ├── runs_v4/v4_rag/         # 3-trial rag-mode runs behind the V4 RAG table
 │   ├── runs_persona/           # Per-scenario judge verdicts
 │   ├── report.py               # Aggregates L1 + L2 into the master table
 │   ├── compare_trials.py       # Recomputes the V2 and V3 Results tables from eval/trials/
+│   ├── compare_rag.py          # Security-reviewer tags and citation metrics for the V4 RAG table
 │   └── report.md               # Latest generated report
 ├── rag/
 │   ├── corpus/                 # NIST catalog builder (pinned, hash-checked), chunks, embeddings, manifest

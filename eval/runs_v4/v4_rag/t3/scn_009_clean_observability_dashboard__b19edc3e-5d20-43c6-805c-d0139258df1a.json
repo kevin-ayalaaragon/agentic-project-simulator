@@ -1,0 +1,252 @@
+{
+  "scenario_id": "scn_009_clean_observability_dashboard",
+  "run_id": "b19edc3e-5d20-43c6-805c-d0139258df1a",
+  "started_at": "2026-12-01T02:50:43.814369Z",
+  "finished_at": "2026-12-01T02:51:02.193798Z",
+  "gate_results": [
+    {
+      "gate": "design_gate",
+      "agent_responses": [
+        {
+          "agent": "pm_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_missing_success_metric",
+              "severity": "medium",
+              "concern_text": "The acceptance criteria define technical quality gates (render time, pipeline coverage, SSO access) but there is no business-level success metric. How will the team know the dashboard is actually improving ops outcomes? E.g., mean time to detect settlement pipeline incidents, or ops team adoption rate after 30 days.",
+              "references": [
+                "design_doc_v1",
+                "metrics_inventory"
+              ]
+            },
+            {
+              "defect_id": "def_missing_cost_estimate",
+              "severity": "medium",
+              "concern_text": "The license quote references a per-seat model but the design doc does not document total projected cost (number of seats, renewal cadence, budget owner approval). Without a total cost figure this cannot be validated as approved spend at the gate.",
+              "references": [
+                "license_quote"
+              ]
+            },
+            {
+              "defect_id": "def_unchanged_acceptance_criteria",
+              "severity": "low",
+              "concern_text": "Acceptance criterion 'Covers 100% of pipeline stages currently emitting metrics' is coupled to a moving baseline. If new pipeline stages begin emitting metrics before launch, this criterion silently expands in scope without a corresponding update to the acceptance criteria. The criteria should reference a pinned inventory snapshot.",
+              "references": [
+                "design_doc_v1",
+                "metrics_inventory"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "No rollback or sunset plan is described for the case where the dashboard tool license is not renewed or the tool vendor changes. A lightweight continuity note would de-risk future budget cycles.",
+              "references": [
+                "license_quote",
+                "design_doc_v1"
+              ]
+            }
+          ],
+          "reasoning": "This is a well-scoped, read-only observability project with reasonably clear acceptance criteria and no new data collection or PII surface. The core technical criteria are measurable and the scope appears appropriately narrow. However, three PM-lane issues prevent a clean approve: (1) there is no business-level success metric tied to operational outcomes, only technical delivery criteria; (2) the license quote does not resolve into a total approved cost figure with seat count and owner sign-off; and (3) the pipeline coverage criterion is implicitly open-ended because the metrics inventory baseline is not pinned. These are all resolvable before next gate without redesign. Approving with conditions."
+        },
+        {
+          "agent": "engineering_lead_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_no_timeout",
+              "severity": "medium",
+              "concern_text": "The design doc does not specify timeouts for the dashboard's metric-fetch calls to the backend data source. If the settlement pipeline or metrics store is slow or unresponsive, the dashboard may hang and violate the 3-second render acceptance criterion.",
+              "references": [
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": "def_no_circuit_breaker",
+              "severity": "medium",
+              "concern_text": "No fallback or circuit-breaker pattern is described for the data-source dependency. If the metrics store becomes unavailable, the dashboard should degrade gracefully (e.g., show stale data with a staleness indicator) rather than returning an error or blank screen to the ops team.",
+              "references": [
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": "def_single_point_of_failure",
+              "severity": "medium",
+              "concern_text": "The design does not address redundancy or availability of the dashboard hosting layer. If the dashboard service itself goes down, ops visibility into the settlement pipeline is lost entirely. High-availability or at-minimum a documented fallback should be specified.",
+              "references": [
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": "def_missing_vendor_sla",
+              "severity": "medium",
+              "concern_text": "The license quote references a per-seat dashboard tool but no vendor SLA terms are included in the artifacts. Uptime guarantees for the dashboard tool must be reviewed to confirm they are compatible with the ops team's availability expectations.",
+              "references": [
+                "license_quote"
+              ]
+            },
+            {
+              "defect_id": "def_no_cost_ceiling",
+              "severity": "low",
+              "concern_text": "The per-seat license model is fixed, but seat count growth as the ops team scales is not capped or modeled. A maximum seat ceiling or approval gate for seat additions should be documented to prevent unbounded license cost creep.",
+              "references": [
+                "license_quote"
+              ]
+            },
+            {
+              "defect_id": "def_no_audit_logging",
+              "severity": "low",
+              "concern_text": "The design does not mention audit logging for dashboard access. Given this tool surfaces settlement pipeline data, access events (who viewed what, when) should be recorded to satisfy operational governance requirements, even if the data itself is not PII.",
+              "references": [
+                "design_doc_v1"
+              ]
+            }
+          ],
+          "reasoning": "The design is clean in scope and the acceptance criteria are well-formed and measurable. The read-only posture and absence of new data collection eliminate most data-handling and integration risks. However, several operational maturity gaps need resolution before implementation begins. First, timeout and circuit-breaker patterns are unaddressed: without them the 3-second render SLA cannot be reliably met and the dashboard may degrade catastrophically when upstream metrics are slow. Second, no high-availability or redundancy posture is described for the dashboard tier itself, making ops visibility a single point of failure. Third, the vendor SLA for the dashboard tooling is absent from the artifacts, which is a prerequisite for any production dependency on a third-party tool. Minor issues include the absence of an access audit log (governance hygiene) and no ceiling on seat-count growth. I recommend conditional approval contingent on: (1) specifying per-query timeouts and a graceful-degradation fallback, (2) documenting HA or redundancy for the dashboard host, (3) attaching vendor SLA terms before implementation kick-off, and (4) adding at least a brief access-logging and seat-cap policy."
+        },
+        {
+          "agent": "security_privacy_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_no_audit_logging",
+              "severity": "medium",
+              "concern_text": "The design doc does not describe audit logging for access to the observability dashboard itself. Even though the dashboard is read-only, settlement pipeline metrics may be sensitive (transaction volumes, failure rates). Access by ops team members via SSO should be audit-logged to support accountability and compliance investigations.",
+              "references": [
+                "pm-31",
+                "sa-17"
+              ]
+            },
+            {
+              "defect_id": "def_overbroad_iam",
+              "severity": "medium",
+              "concern_text": "The design does not specify the IAM or RBAC model governing who can view which metrics within the dashboard. Settlement pipeline data could be sensitive; access should be scoped to authorized ops roles only, with explicit least-privilege grants documented in the design before build begins.",
+              "references": [
+                "ac-4.1",
+                "ac-16#2",
+                "sa-17"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "The design asserts 'No PII exposure' but does not document how this was verified against the existing metrics inventory. Settlement pipelines can inadvertently surface account identifiers or transaction references in metric labels. A formal attestation or spot-check against SI-18 PII quality controls should be recorded.",
+              "references": [
+                "si-18",
+                "ac-16#2"
+              ]
+            },
+            {
+              "defect_id": null,
+              "severity": "low",
+              "concern_text": "The design does not specify the data residency or hosting region of the dashboard tool. If the dashboard vendor processes or caches metrics data in a region outside the organization's approved boundary (e.g., EU data leaving the EU), a residency or transfer-mechanism gap could arise. The license quote mentions a third-party tool; its data handling terms should be reviewed.",
+              "references": [
+                "sa-17",
+                "pm-31"
+              ]
+            }
+          ],
+          "reasoning": "The Settlement Pipeline Observability Dashboard is a read-only consumer of existing metrics with no new data collection, which significantly reduces the security and privacy attack surface. The SSO integration is a positive control. However, four concerns warrant conditional approval before build proceeds: (1) Audit logging for dashboard access is unspecified — ops-team access to potentially sensitive pipeline metrics must be logged to meet accountability requirements under PM-31 and SA-17. (2) The IAM/RBAC model is not documented; least-privilege access scoping must be defined per AC-4.1 and AC-16. (3) The 'no PII' assertion is unsubstantiated — a documented verification against the metrics inventory is needed under SI-18 to ensure metric labels carry no account or transaction identifiers. (4) The hosting region of the third-party dashboard tool is undocumented; if it processes metric data outside an approved boundary, residency and transfer-mechanism controls must be evaluated. None of these are blocking because the dashboard is read-only and no new data collection is introduced, but the IAM and audit-logging gaps should be resolved before the build gate."
+        },
+        {
+          "agent": "finops_legal_agent",
+          "gate": "design_gate",
+          "decision": "approve_with_conditions",
+          "concerns": [
+            {
+              "defect_id": "def_missing_cost_estimate",
+              "severity": "medium",
+              "concern_text": "The license_quote references a per-seat model but provides no total cost estimate (number of seats, annual or monthly spend, or total contract value). A concrete cost figure must be on record before gate approval.",
+              "references": [
+                "license_quote"
+              ]
+            },
+            {
+              "defect_id": "def_missing_vendor_sla",
+              "severity": "medium",
+              "concern_text": "The dashboard tooling vendor is referenced via a license quote but no SLA terms (uptime, support tier, remediation commitments) are documented. For an ops-critical observability tool this is a material gap.",
+              "references": [
+                "license_quote",
+                "design_doc_v1"
+              ]
+            },
+            {
+              "defect_id": "def_no_cost_ceiling",
+              "severity": "low",
+              "concern_text": "The per-seat license model could grow unbounded if the ops team expands or seats are provisioned ad-hoc. No maximum seat cap or spend ceiling is documented to prevent uncontrolled cost growth.",
+              "references": [
+                "license_quote"
+              ]
+            },
+            {
+              "defect_id": "def_no_audit_logging",
+              "severity": "low",
+              "concern_text": "The design doc does not address whether access to the dashboard (which surfaces settlement pipeline metrics) is audit-logged. For a financial settlement context, access audit trails may be required for regulatory or internal compliance purposes.",
+              "references": [
+                "design_doc_v1",
+                "metrics_inventory"
+              ]
+            }
+          ],
+          "reasoning": "The project is a read-only observability dashboard with clear, measurable acceptance criteria and no new data collection or PII exposure. From a legal and regulatory standpoint the design is straightforward. However, four FinOps/legal gaps prevent a clean approval. First, the license quote describes a per-seat pricing model but does not state total projected spend, seat count, or contract value—a required cost estimate is missing. Second, no vendor SLA terms are referenced for the dashboard tool, which is operationally important for a settlement pipeline. Third, the per-seat model carries no documented ceiling, creating unbounded spend exposure as team size changes. Fourth, for a financial settlement context, access to metrics dashboards typically requires audit logging of who viewed what and when; the design is silent on this. None of these concerns are blocking individually, but the missing cost estimate and vendor SLA should be resolved before build begins. Conditions: (1) Provide total cost estimate including seat count and annual spend. (2) Attach or reference vendor SLA terms. (3) Document a maximum seat cap. (4) Confirm whether dashboard access is covered by existing audit log infrastructure or add it."
+        }
+      ],
+      "outcome": "approved_with_conditions"
+    }
+  ],
+  "final_outcome": "approved_with_conditions",
+  "usage": [
+    {
+      "prompt_tokens": 2137,
+      "completion_tokens": 529,
+      "latency_ms": 13425,
+      "cost_usd": 0.014346,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 2135,
+      "completion_tokens": 794,
+      "latency_ms": 17905,
+      "cost_usd": 0.018315,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    },
+    {
+      "prompt_tokens": 4332,
+      "completion_tokens": 676,
+      "latency_ms": 18073,
+      "cost_usd": 0.023136,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "rag",
+      "retrieved": [
+        "si-18",
+        "ac-16#2",
+        "pm-31",
+        "ac-4.1",
+        "sa-17"
+      ]
+    },
+    {
+      "prompt_tokens": 2134,
+      "completion_tokens": 597,
+      "latency_ms": 14470,
+      "cost_usd": 0.015357,
+      "model": "claude-sonnet-4-6",
+      "tool_calls": [],
+      "mode": "control",
+      "retrieved": []
+    }
+  ],
+  "schema_failures": 0,
+  "schema_failure_causes": [],
+  "mode": "rag"
+}
