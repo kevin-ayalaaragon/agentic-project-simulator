@@ -17,12 +17,12 @@ The repository includes the simulator itself, a fixed suite of 10 fintech/paymen
 | Functional | Defect-detection recall (tagged) | 0.93 |
 | Functional | Defect-detection recall (true, after review) | 1.00 |
 | Functional | Defect-detection strict precision (floor) | 0.11 |
-| Functional | Unmatched-flag decomposition (judge) | 76% legitimate unseeded / 17% partial / 6% drift |
+| Functional | Unmatched-flag decomposition (judge) | 76% in-persona / 17% partial / 6% drift |
 | Economics | Avg cost per scenario (agent runs) | $0.08 |
 
 The two recall numbers report the same underlying behavior at different measurement granularities. Tagged recall is what the scorer produces by matching catalog IDs in concern fields. True recall is what the scorer produces after reviewing the agents' free-text reasoning, which on one scenario identified a seeded defect that the agent recognized but bundled into a related concern instead of tagging separately. The distinction matters because the gap between the two numbers is a tagging-granularity failure, not a detection-capability failure, and the V2 fix for each is different.
 
-Strict precision is reported as a floor, not a truth. It treats every concern that does not match a seeded defect ID as a false positive. The L4 judge decomposes that floor: of the unmatched flags across the suite, 76% were judged as legitimate in-persona catches of gaps not seeded in ground truth, 17% as partially in-role, and 6% as persona drift. True noise is a small minority of what the strict number counts against the system.
+Strict precision is reported as a floor, not a truth. It treats every concern that does not match a seeded defect ID as a false positive. The L4 judge decomposes that floor by scope: of the unmatched flags across the suite, 76% were judged in-persona, 17% partially in-role, and 6% persona drift. The judge rates scope, not correctness, so this bounds role drift; it does not establish that the unmatched flags are real catches.
 
 ## V2 Results: Structured Outputs
 
@@ -104,7 +104,7 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 
 **One Postgres store, not a separate vector database.** Postgres was already the only database in the author's projects, the CI service-container pattern already existed, and an exact scan doubles as the ground truth an approximate index would be measured against. This avoided two dependencies (Chroma and a BM25 library). An HNSW index is deferred until the corpus outgrows exact search.
 
-**`--mode rag` design.** It is control mode plus the top five retrieved controls for the security/privacy reviewer only, since NIST 800-53 barely covers the other roles, which run as control. Keeping the artifact text means a comparison with V3 control isolates the effect of retrieval. The retrieval query is built from the project state, artifacts, and role, never from the scenario record that holds the seeded defects; tests check the function signature and that no seeded-defect ID or description appears verbatim in any query. Each concern's `references` field is narrowed per call to an enum of the chunk IDs actually shown, so a citation cannot point at a control the agent never saw. Anthropic's Citations feature cannot be combined with structured outputs, which is why validity is enforced by the schema instead. Citation relevance (the share of cited controls labeled relevant) measures correctness.
+**`--mode rag` design.** It is control mode plus the top five retrieved controls for the security/privacy reviewer only, since NIST 800-53 barely covers the other roles, which run as control. Keeping the artifact text means a comparison with V3 control isolates the effect of retrieval. The retrieval query is built from the project state, artifacts, and role, never from the scenario record that holds the seeded defects; tests check the function signature and that no seeded-defect ID or description appears verbatim in any query. Each concern's `references` field is narrowed per call to an enum of the chunk IDs actually shown, so a citation cannot point at a control the agent never saw. Anthropic's Citations feature cannot be combined with structured outputs, which is why validity is enforced by the schema instead. Groundedness (the L5 stand-in) is the share of concerns that cite a retrieved chunk; context relevance, scored separately, is the share of cited controls labeled relevant.
 
 **RAG mode end to end: grounded citations, no recall gain, and a wider security scope.** 3 trials × 10 scenarios against V3 control, with the store on Neon Postgres + pgvector; the runs are in `eval/runs_v4/v4_rag/`, and `python -m eval.compare_rag` plus the `compare_trials` command in its docstring recompute every number here.
 
@@ -114,13 +114,13 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 | Tagged recall, mean of 3 trials | 1.00 | 1.00 |
 | Strict precision (per trial) | 0.21 / 0.22 / 0.21 | 0.23 / 0.23 / 0.24 |
 | Security reviewer: seeded defects tagged, own role / other roles | 9 / 5 | 9 / 18 |
-| Security reviewer: concerns citing a retrieved chunk | n/a | 98% (169/172) |
-| Citation relevance (labeled scenarios) | n/a | 14% (18/125 cited chunks) |
+| Groundedness (L5 stand-in): security-reviewer concerns citing a retrieved chunk | n/a | 98% (169/172) |
+| Context relevance: cited chunks labeled relevant (labeled scenarios) | n/a | 14% (18/125 cited chunks) |
 | Cost per scenario | $0.072 | $0.078 (+8%) |
 
 - **Recall could not move.** It was already 1.00 in V3 control, and the security reviewer's own defects were caught in every trial either way.
 - **The precision gain is out-of-role tagging, not a better security review.** The security reviewer tagged other roles' seeded defects (vendor-call availability, unbounded compute, the ledger dependency cycle) 18 times against 5. Retrieved controls from families such as system and communications protection and contingency planning likely pulled it toward engineering concerns. Strict precision counts those as hits, so it rose; the persona judge would score the same concerns as encroachment.
-- **Citations are grounded but mostly not relevant.** Nearly every concern cites a chunk the reviewer was shown, but only 14% of cited chunks are controls the owner labeled relevant. That matches the retrieval layer's weakest result: scenario queries put only 23% of relevant controls in the top 50 (see the rerank table above). Better scenario queries, not more generation, are the next lever.
+- **Groundedness is high (98%); context relevance, scored separately, is low (14%).** Nearly every concern cites a chunk the reviewer was shown, but only 14% of cited chunks are controls the owner labeled relevant. That matches the retrieval layer's weakest result: scenario queries put only 23% of relevant controls in the top 50 (see the rerank table above). Better scenario queries, not more generation, are the next lever.
 
 **Limits.** Samples of 10, 4, and 5 queries give wide, overlapping intervals (the four-query scenario row's intervals carry almost no information); read the table as direction, not proof. The keyword arm ranks with Postgres `ts_rank_cd`, which has no inverse-document-frequency term, so it is not BM25. The labeler had read the scenario answer key, which the label file discloses. The corpus is about 160k tokens and would fit in context, so the case for retrieval here is cost and selectivity rather than size: the full catalog would add roughly $0.48 of input to every role call, against a few cents for five chunks.
 
@@ -137,9 +137,9 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 
 - **Answer key protected.** Claude Code permission deny rules block the coding agent's edit tools from changing scenarios, the defect catalog, artifacts, human labels, and recorded runs, a guard against test tampering by coding agents.
 - **Regression gate.** A Stop hook keeps a Claude Code turn open while the offline tests fail. CI runs the same tests (output contract, tool loop, artifact-leak check) with read-only permissions and no secrets.
-- **Reproducible.** `python -m eval.compare_trials --baseline v2 --configs v2 v3_control v3_agent` recomputes every V2 and V3 number from the 150 runs in `eval/trials/`.
+- **Reproducible.** `python -m eval.compare_trials --baseline v2 --configs v2 v3_control v3_agent` recomputes every V2 and V3 number from the 150 runs in `eval/trials/`; the V4 RAG numbers come from the 30 runs in `eval/runs_v4/v4_rag/` via `python -m eval.compare_rag` and the `compare_trials` command in its docstring.
 - **Retrieval gate.** A separate CI job loads the committed corpus and vectors into a `pgvector/pgvector:pg16` service container, reruns all three search methods on the frozen labels, and fails if an overall score drops more than 0.01 below the committed baseline. The default test job stays database-free (`pg` marker in `pytest.ini`).
-- **Pinned inputs.** The NIST catalog is fetched from a fixed commit and checked against its git blob hash; the embedding model's revision and file hash are recorded and verified on load; corpus and query vectors are committed, so CI needs no model download and no network.
+- **Pinned inputs.** The NIST catalog is fetched from a fixed commit and checked against its git blob hash; the embedding and reranker models' revisions and file hashes are verified on load, including that the cache's `refs/main` names the pinned revision, so the checked file is the one actually loaded; corpus and query vectors are committed, so CI needs no model download and no network.
 - **Answer key kept out of retrieval.** The query builder accepts only what a role can see, and tests reject any query containing a seeded-defect ID or description.
 
 ## Architecture
@@ -155,7 +155,7 @@ The system has two layers: the simulator (which runs scenarios) and the evaluati
 | | L5: Groundedness | Rate of assertions traceable to project state or retrieved context |
 | | Cost | Dollars per full lifecycle simulation |
 
-Phase 1 (V1 baseline) implements L1, L2, and cost. The L4 persona judge shipped ahead of schedule with human-validated calibration. V2 changed how outputs are decoded, V3 tested tool-calling agents against in-prompt context, and V4 built L3 (see V2 to V4 Results). L5 groundedness is not built; V4's citation rate and citation relevance are an offline stand-in until a calibrated grounding judge exists.
+Phase 1 (V1 baseline) implements L1, L2, and cost. The L4 persona judge shipped ahead of schedule with human-validated calibration. V2 changed how outputs are decoded, V3 tested tool-calling agents against in-prompt context, and V4 built L3 plus an L5 stand-in (see V2 to V4 Results): groundedness measured as citation rate on the end-to-end RAG trial, where 98% of security-reviewer concerns cite a retrieved chunk, with context relevance scored separately at 14%. Citation validity is enforced by the schema. The full L5 measure, an unsupported-assertion rate from a calibrated judge that checks each claim against its cited chunk, is next.
 
 ## Methodology
 
@@ -214,7 +214,7 @@ Status of the V1 failure modes after V2 and V3:
 │   │   └── judge_validation/   # 45 human-labeled turns + agreement scorer
 │   ├── runs/                   # V1 baseline ScenarioRun JSONs (read-only)
 │   ├── trials/                 # 3-trial runs behind the V2 and V3 Results tables
-│   ├── runs_v4/v4_rag/         # 3-trial rag-mode runs behind the V4 RAG table
+│   ├── runs_v4/v4_rag/         # 3-trial rag-mode runs behind the V4 RAG table (read-only)
 │   ├── runs_persona/           # Per-scenario judge verdicts
 │   ├── report.py               # Aggregates L1 + L2 into the master table
 │   ├── compare_trials.py       # Recomputes the V2 and V3 Results tables from eval/trials/
