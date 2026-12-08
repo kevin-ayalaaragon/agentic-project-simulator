@@ -14,36 +14,20 @@ ceiling no reranker can exceed.
 from __future__ import annotations
 
 import json
-import os
 import sys
-import tempfile
 import time
-from pathlib import Path
 from statistics import median
 
 import numpy as np
 
 from eval.metrics.retrieval import bootstrap_ci, collapse_to_controls, score_queries
 from eval.retrieval.run_l3 import BASELINE, CORPUS, HERE, K, METRICS, load_queries, load_query_vectors, scorable, summarize
-from rag.embed import passage_text, verify_model_file
+from rag.embed import passage_text
 from rag.query import control_ids_in
+from rag.rerank import MODEL, MODEL_FILE, MODEL_SHA256, REVISION, cross_encoder  # noqa: F401  (pins re-exported for tests)
 
 OUT = HERE / "rerank.json"
 CANDIDATES = 50  # same pool size the store's hybrid arm takes from each arm
-MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"  # ONNX export of cross-encoder/ms-marco-MiniLM-L6-v2
-REVISION = "a09144355adeed5f58c8ed011d209bf8ee5a1fec"
-MODEL_FILE = "onnx/model.onnx"
-MODEL_SHA256 = "c623d0bcb99f4622beb413eaef00cfbe5db20df9f1dd982da4b4f26022881870"
-
-
-def cross_encoder():
-    """Returns score(query, passages) -> list of floats, in passage order."""
-    from fastembed.rerank.cross_encoder import TextCrossEncoder
-
-    cache_dir = os.environ.get("FASTEMBED_CACHE_PATH") or str(Path(tempfile.gettempdir()) / "fastembed_cache")
-    model = TextCrossEncoder(MODEL, cache_dir=cache_dir)
-    verify_model_file(Path(cache_dir), MODEL, REVISION, MODEL_FILE, MODEL_SHA256)
-    return lambda query, passages: [float(s) for s in model.rerank(query, passages, batch_size=16)]
 
 
 def load_corpus() -> tuple[list[dict], np.ndarray]:
