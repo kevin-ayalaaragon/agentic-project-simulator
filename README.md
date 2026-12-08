@@ -4,6 +4,27 @@ A multi-agent simulator that runs proposed software projects through a gated lif
 
 The repository includes the simulator itself, a fixed suite of 10 fintech/payments project scenarios with seeded defects, and a four-layer evaluation harness (plus a groundedness stand-in for a planned fifth layer) that produces master tables comparing V1 (baseline), V2 (structured outputs), V3 (tool-calling agents vs. in-prompt context), and V4 (hybrid retrieval over NIST SP 800-53 in Postgres + pgvector, with a cross-encoder rerank comparison and a retrieval-augmented review mode).
 
+## At a Glance
+
+**Stack:** Python, Claude API (structured outputs, tool use), Pydantic, PostgreSQL + pgvector (Neon for the paid trials), fastembed/ONNX embeddings and cross-encoder, pytest, GitHub Actions, Claude Code hooks and permission rules.
+
+| What was built | Measured result |
+|----------------|-----------------|
+| Multi-agent review with four role-scoped LLM agents running in parallel | 120/120 schema-valid responses, 0 retries (V2); wall time per scenario cut from 92 s to 21 s |
+| Eval harness: seeded-defect recall/precision, an LLM judge, paired bootstrap CIs over 3 trials | The judge agreed with 45 human labels at Cohen's κ 0.67; the harness caught a structured-output regression (recall -0.14 vs V1), which was traced to field order and fixed |
+| Controlled comparison of tool-calling agents vs in-prompt context | Same recall (1.00) at 75% higher cost for the agents, so in-prompt context was kept |
+| RAG over NIST SP 800-53: structure-aware chunks, one Postgres store, vector + full-text search fused with RRF | On paraphrased queries, vector search reached Recall@10 0.52 against 0.26 for full-text; fusion did not beat vector search alone (reported as a null result) |
+| Citations constrained by the schema to the chunks actually retrieved | 98% of security-review concerns cite a retrieved control; only 14% of cited controls are relevant, which points to retrieval as the next lever |
+| Cross-encoder reranking, off by default (`PD_RERANK=1`) | Offline: no gain over vector search (MRR +0.02 [-0.06, +0.13]) at about 4 s per query on CPU; the paired end-to-end trial is not yet run |
+
+**Engineering practices:**
+- Success metrics were fixed before each build.
+- Labels are frozen and judged blind, and recorded runs are read-only.
+- Model files and the source corpus are pinned and hash-checked.
+- CI gates on offline tests and on a Postgres retrieval-regression job.
+- Spend is gated: about $0.08 per scenario run, and nothing paid runs without approval.
+- Null and negative results are reported as found.
+
 ## Baseline Results (V1)
 
 10 scenarios, fintech and payments domain, raw-prompting baseline (no retrieval, no tool-use enforcement). Structural, Functional, and Economics rows are produced by `eval/report.py`; Behavioral rows by `eval/metrics/persona.py`. All numbers committed to this README.
@@ -100,7 +121,9 @@ Reranking changed 10 of 19 queries, 5 for the better and 5 for the worse, so the
 - **Paraphrases: the reranker ordered badly.** 83% of the relevant controls were already in the pool, yet Recall@5 fell from 0.33 to 0.30. A likely reason is domain mismatch: the model was trained on MS MARCO, which pairs web search queries with short passages, while NIST controls are long, formal requirement text.
 - **Scenario queries: the first stage is the bottleneck.** Only 23% of relevant controls reached the pool, so no reranker could recover them. The fix is the planned removal of the shared query preamble, not a better reranker. These queries are also long enough to be cut to the model's 512-token input limit.
 
-**Not yet the industry-standard setup.** Anthropic's [Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) study reranked a fused BM25 + embeddings pool (top 150 reranked, top 20 kept), and reranking cut its retrieval failure rate from 2.9% to 1.9%. Reranking the hybrid arm's pool needs Postgres and was not run here, so this row only reports reranking over vector search. Two more steps follow before reranking is ruled out. First, rerank the hybrid pool. Second, compare [`bge-reranker-base`](https://huggingface.co/BAAI/bge-reranker-base) (0.3B parameters, trained on multilingual pair data rather than MS MARCO alone) as a second model row, not as a replacement for this one. Reranking stays in the eval only; `--mode rag` does not use it. At about 4 seconds per query on CPU, it would add noticeable latency per security-review call unless batched or run on a GPU.
+**Not yet the industry-standard setup.** Anthropic's [Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval) study reranked a fused BM25 + embeddings pool (top 150 reranked, top 20 kept), and reranking cut its retrieval failure rate from 2.9% to 1.9%. Reranking the hybrid arm's pool needs Postgres and was not run here, so this row only reports reranking over vector search. Two more steps follow before reranking is ruled out. First, rerank the hybrid pool. Second, compare [`bge-reranker-base`](https://huggingface.co/BAAI/bge-reranker-base) (0.3B parameters, trained on multilingual pair data rather than MS MARCO alone) as a second model row, not as a replacement for this one. At about 4 seconds per query on CPU, reranking would add noticeable latency to each security-review call unless batched or run on a GPU.
+
+**Reranking in the runtime path: opt-in, built for a paired trial.** `--mode rag` does not rerank by default, and with the flag off nothing changes: the reranker is not imported, its model is not loaded, and there is no new dependency. With `PD_RERANK=1` (or `default_retriever(rerank=True)`), the retriever takes the hybrid arm's top 50 and keeps exact control-ID matches first. The cross-encoder reorders the rest, and the retriever returns the same top five. The model is loaded once per process, and the runtime and the offline eval share one pinned, hash-checked copy (`rag/rerank.py`). The paired with/without end-to-end trial is set up but not yet run (see Running It).
 
 **One Postgres store, not a separate vector database.** Postgres was already the only database in the author's projects, the CI service-container pattern already existed, and an exact scan doubles as the ground truth an approximate index would be measured against. This avoided two dependencies (Chroma and a BM25 library). An HNSW index is deferred until the corpus outgrows exact search.
 
@@ -182,7 +205,7 @@ Status of the V1 failure modes after V2 and V3:
 - Done in V2: L1 retries fell from 4 across three V1 trials to 0 across three V2 trials (120 agent calls each) with grammar-constrained structured outputs (V2 Results).
 - Tagged recall matched true recall (1.00) in V3 once artifact text was available; the one-defect-per-concern constraint is still unbuilt and matters once harder scenarios move recall off the ceiling.
 - Strict precision rose from 0.10 to 0.11 in V1 and V2 to 0.21 to 0.24 in V3 once artifact text was available. The remaining lever is persona-prompt tightening now targeted by the measured drift asymmetry (PM at 0.55 and engineering lead at 0.63 in-persona are the weak prompts; their dominant leak directions are documented above).
-- Retrieval (V4): drop the shared preamble from scenario queries and report it as a second iteration on the same frozen labels; add an HNSW index only when the corpus outgrows exact search, measured against the exact-scan results; rerank the hybrid arm's pool (needs Postgres) and compare `bge-reranker-base` against the MiniLM row.
+- Retrieval (V4): drop the shared preamble from scenario queries and report it as a second iteration on the same frozen labels; add an HNSW index only when the corpus outgrows exact search, measured against the exact-scan results; run the paired with/without rerank trial on the hybrid pool (the `PD_RERANK` flag is built; the run needs Postgres and API spend), and compare `bge-reranker-base` against the MiniLM row.
 - A cross-cutting "release coordinator" agent for systemic concerns (dependency cycles, sequencing, multi-service coordination) is lower priority: the roles missed `scn_007` from project state alone (initial V2: 0 of 6), but caught it in 3 of 3 V3 trials once artifact text was available.
 
 ## Repository Layout
@@ -226,7 +249,8 @@ Status of the V1 failure modes after V2 and V3:
 │   ├── embed.py                # bge-small embeddings via fastembed; model hash verified
 │   ├── query.py                # Retrieval query from the role's view only
 │   ├── fusion.py               # Reciprocal rank fusion reference
-│   └── retriever.py            # Runtime retriever for --mode rag
+│   ├── rerank.py               # Pinned cross-encoder, shared by the eval and the opt-in runtime rerank
+│   └── retriever.py            # Runtime retriever for --mode rag (PD_RERANK=1 turns on reranking)
 ├── tests/                      # Offline tests (output contract, tool loop, artifact leaks, retrieval); pg tests in CI
 ├── .github/workflows/ci.yml    # Runs the tests on push and pull request
 ├── .claude/settings.json       # Claude Code permission rules and Stop-hook test gate
@@ -278,6 +302,15 @@ python -m pytest -m pg                       # store tests and the L3 regression
 python -m eval.retrieval.run_l3              # rerun keyword vs vector vs hybrid; writes baseline.json
 python -m eval.retrieval.run_l3 --summarize  # recompute means and intervals, no database
 python -m eval.runners.run_scenario eval/scenarios/scn_001_pii_logging.yaml --mode rag  # paid API call
+python -m eval.retrieval.run_rerank          # offline rerank comparison; downloads the reranker once
+```
+
+Paired rerank trial (paid; not yet run). Run the same scenarios twice, into new folders, once with reranking and once without. Run records do not store the flag, so the folder name is the label:
+
+```bash
+python -m eval.runners.run_scenario eval/scenarios/scn_001_pii_logging.yaml --mode rag --output-dir eval/runs_v4/<no_rerank>/t1
+PD_RERANK=1 python -m eval.runners.run_scenario eval/scenarios/scn_001_pii_logging.yaml --mode rag --output-dir eval/runs_v4/<rerank>/t1
+python -m eval.compare_trials --trials-dir eval --baseline runs_v4/<no_rerank> --configs runs_v4/<no_rerank> runs_v4/<rerank>
 ```
 
 Rebuilding the corpus or vectors downloads the NIST catalog and the embedding model once: `python -m rag.corpus.build`, `python -m rag.embed`, `python -m eval.retrieval.run_l3 --embed-queries`.
