@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import operator
 import os
 import sys
 import time
@@ -31,12 +32,12 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal, TypedDict
 
 import yaml
 from anthropic import Anthropic, transform_schema
+from langgraph.graph import END, START, StateGraph
 from pydantic import Field, ValidationError, create_model
 
 from dotenv import load_dotenv
@@ -330,6 +331,36 @@ def aggregate_outcome(responses: list[AgentResponse]) -> GateOutcome:
     return GateOutcome.APPROVED
 
 
+# --- Review graph ---------------------------------------------------------- #
+
+class ReviewState(TypedDict):
+    # Keyed by role, so the order in which parallel nodes finish cannot reorder the results.
+    results: Annotated[dict, operator.or_]
+    outcome: GateOutcome
+
+
+def build_review_graph(client, scenario, catalog, mode, retriever):
+    """Four role reviews run in parallel, then one gate node applies aggregate_outcome."""
+
+    def review(agent):
+        def node(state):
+            return {"results": {agent: call_agent(client, agent, scenario, catalog, mode, retriever)}}
+        return node
+
+    def gate(state):
+        responses = [r for r, _, _ in (state["results"][a] for a in AgentRole) if r is not None]
+        return {"outcome": aggregate_outcome(responses) if responses else GateOutcome.BLOCKED}
+
+    graph = StateGraph(ReviewState)
+    graph.add_node("gate", gate)
+    graph.add_edge("gate", END)
+    for agent in AgentRole:
+        graph.add_node(agent.value, review(agent))
+        graph.add_edge(START, agent.value)
+        graph.add_edge(agent.value, "gate")
+    return graph.compile()
+
+
 # --- Main ------------------------------------------------------------------ #
 
 def run_scenario(scenario_path: Path, output_dir: Path, mode: str = "v2") -> ScenarioRun:
@@ -349,10 +380,10 @@ def run_scenario(scenario_path: Path, output_dir: Path, mode: str = "v2") -> Sce
     failure_causes: list[str] = []
 
     # Sectioning: the four role reviews are independent, so they run concurrently.
-    with ThreadPoolExecutor(max_workers=len(AgentRole)) as pool:
-        results = list(pool.map(lambda a: (a, *call_agent(client, a, scenario, catalog, mode, retriever)), AgentRole))
+    final = build_review_graph(client, scenario, catalog, mode, retriever).invoke({"results": {}})
 
-    for agent, response, usage, causes in results:
+    for agent in AgentRole:
+        response, usage, causes = final["results"][agent]
         usages.append(usage)
         failure_causes.extend(causes)
         if response is not None:
@@ -361,7 +392,7 @@ def run_scenario(scenario_path: Path, output_dir: Path, mode: str = "v2") -> Sce
             print(f"  WARN: {agent.value} produced no valid response after retry", file=sys.stderr)
 
     finished_at = datetime.now(timezone.utc)
-    outcome = aggregate_outcome(responses) if responses else GateOutcome.BLOCKED
+    outcome = final["outcome"]
 
     gate_result = GateResult(
         gate=scenario.project_state.stage,

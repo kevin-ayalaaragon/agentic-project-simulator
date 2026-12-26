@@ -264,7 +264,7 @@ Status of the V1 failure modes after V2 and V3:
 Setup:
 
 ```bash
-pip install anthropic pydantic pyyaml python-dotenv pytest
+pip install anthropic langgraph pydantic pyyaml python-dotenv pytest
 echo "ANTHROPIC_API_KEY=sk-ant-..." > .env
 ```
 
