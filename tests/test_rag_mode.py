@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from core_engine.schemas import AgentRole, Scenario
 from eval.metrics.citations import citation_stats
 from eval.runners import run_scenario as rs
+from rag.retriever import NistRetriever
 
 SCENARIO = Scenario.model_validate(yaml.safe_load(Path("eval/scenarios/scn_001_pii_logging.yaml").read_text()))
 CATALOG = rs.load_defect_catalog()
@@ -21,7 +22,7 @@ CHUNKS = [
 USAGE = SimpleNamespace(input_tokens=10, output_tokens=5)
 
 
-class StubRetriever:
+class StubSearch:
     def __init__(self):
         self.queries = []
 
@@ -57,24 +58,26 @@ def test_rag_applies_to_security_only():
 
 
 def test_security_call_gets_artifacts_and_chunks_and_cites_them():
-    retriever = StubRetriever()
+    search = StubSearch()
+    retriever = NistRetriever(search=search)
     client = FakeClient(_answer(AgentRole.SECURITY_PRIVACY, ["AU-3.3"]))  # casing is normalized
     response, usage, causes = rs.call_agent(client, AgentRole.SECURITY_PRIVACY, SCENARIO, CATALOG, "rag", retriever)
     assert causes == [] and response.concerns[0].references == ["au-3.3"]
     assert usage.mode == "rag" and usage.retrieved == ["au-3.3", "sc-28"]
     prompt = client.calls[0]["messages"][0]["content"]
     assert "ARTIFACTS:" in prompt and "REFERENCE CONTROLS" in prompt and "[sc-28]" in prompt
-    query, k = retriever.queries[0]
+    query, k = search.queries[0]
     assert k == rs.RAG_K and "def_" not in query
     assert all(d.description not in query for d in SCENARIO.seeded_defects)
 
 
 def test_other_roles_run_as_control_without_retrieval():
-    retriever = StubRetriever()
+    search = StubSearch()
+    retriever = NistRetriever(search=search)
     client = FakeClient(_answer(AgentRole.PM, []))
     _, usage, causes = rs.call_agent(client, AgentRole.PM, SCENARIO, CATALOG, "rag", retriever)
     assert causes == [] and usage.mode == "control" and usage.retrieved == []
-    assert retriever.queries == []
+    assert search.queries == []
     assert "REFERENCE CONTROLS" not in client.calls[0]["messages"][0]["content"]
 
 

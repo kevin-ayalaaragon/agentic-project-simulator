@@ -274,7 +274,8 @@ def call_agent(
     chunks: list[dict] = []
     if mode == "rag":
         # The query sees only the role's view (project state + artifacts), never the Scenario.
-        chunks = retriever(build_query(scenario.project_state, artifacts, agent), RAG_K)
+        docs = retriever.invoke(build_query(scenario.project_state, artifacts, agent), k=RAG_K)
+        chunks = [d.metadata for d in docs]
     user_prompt = build_user_prompt(scenario, agent, catalog, mode, artifacts, chunks)
     output_model = build_output_model(
         agent, scenario.project_state.stage.value, catalog, [c["chunk_id"] for c in chunks]

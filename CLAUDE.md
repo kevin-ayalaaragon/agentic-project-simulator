@@ -1,7 +1,7 @@
 # ProgramDynamics
 
 ## Commands
-- Install: `pip install anthropic langgraph pydantic pyyaml python-dotenv pytest`
+- Install: `pip install anthropic langchain-core langgraph pydantic pyyaml python-dotenv pytest`
 - Tests (no API calls): `python -m pytest -q`; one file: `python -m pytest tests/test_runner_contract.py -q`
 - One scenario (paid API call, needs `ANTHROPIC_API_KEY` in `.env`): `python -m eval.runners.run_scenario eval/scenarios/<file>.yaml --mode v2|control|agent|rag --output-dir eval/runs_v2` (`rag` also needs `PD_PG_DSN` and `requirements-rag.txt`; only the security reviewer retrieves, other roles run as control)
 - Report: `python -m eval.report --runs-dir eval/runs_v2`; V2/V3 comparison: `python -m eval.compare_trials --baseline v2 --configs v2 v3_control v3_agent`

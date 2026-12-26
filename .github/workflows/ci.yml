@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install anthropic langgraph pydantic pyyaml python-dotenv pytest
+      - run: pip install anthropic langchain-core langgraph pydantic pyyaml python-dotenv pytest
       - run: python -m pytest -q
 
   retrieval:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install anthropic langgraph pydantic pyyaml python-dotenv pytest -r requirements-rag.txt
+      - run: pip install anthropic langchain-core langgraph pydantic pyyaml python-dotenv pytest -r requirements-rag.txt
       - run: python -m pytest -m pg -q
       - run: python -m pytest tests/test_rerank.py -q  # needs numpy, which the default job lacks

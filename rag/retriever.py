@@ -1,8 +1,9 @@
 """The runtime retriever `--mode rag` calls: query text in, top-k NIST chunks out.
 
-Kept behind a plain callable so the runner can be tested with a stub and no
-database or model. The default builds the store from the committed corpus and
-embeds queries with the same pinned bge-small model used for the corpus.
+The runner sees a LangChain retriever, so tests can supply a stub search
+function and need no database or model. The default builds the store from the
+committed corpus and embeds queries with the same pinned bge-small model used
+for the corpus.
 
 Reranking is off by default. With `rerank=True` (or PD_RERANK=1 in the
 environment) the hybrid arm's top RERANK_POOL candidates are reordered by the
@@ -17,13 +18,29 @@ import os
 from pathlib import Path
 from typing import Callable
 
-Retriever = Callable[[str, int], list[dict]]
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
+
+Search = Callable[[str, int], list[dict]]
 
 CORPUS = Path(__file__).resolve().parent / "corpus"
 RERANK_POOL = 50  # candidates the cross-encoder reads per query, as in eval.retrieval.run_rerank
 
 
-def default_retriever(rerank: bool | None = None) -> Retriever:
+class NistRetriever(BaseRetriever):
+    """LangChain retriever over a (query, k) search function. Each Document keeps its chunk record as metadata.
+
+    `k` is passed per call: `retriever.invoke(query, k=5)`.
+    """
+
+    search: Search
+
+    def _get_relevant_documents(self, query: str, *, run_manager: CallbackManagerForRetrieverRun, k: int) -> list[Document]:
+        return [Document(page_content=c["body"], metadata=c) for c in self.search(query, k)]
+
+
+def default_retriever(rerank: bool | None = None) -> NistRetriever:
     """Hybrid search over Postgres + pgvector. Needs PD_PG_DSN and the embedding model (downloaded once).
 
     `rerank` None means read PD_RERANK ("1" turns it on).
@@ -46,7 +63,7 @@ def default_retriever(rerank: bool | None = None) -> Retriever:
             ids = pg.search(conn, query, embedder.queries([query])[0], arm="hybrid", k=k)
             return [chunks[i] for i in ids]
 
-        return retrieve
+        return NistRetriever(search=retrieve)
 
     from rag.embed import passage_text
     from rag.query import control_ids_in
@@ -62,4 +79,4 @@ def default_retriever(rerank: bool | None = None) -> Retriever:
         rest = reorder(query, rest, [passage_text(chunks[i]) for i in rest], score)
         return [chunks[i] for i in (exact + rest)[:k]]
 
-    return retrieve_reranked
+    return NistRetriever(search=retrieve_reranked)
